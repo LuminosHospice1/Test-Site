@@ -9270,7 +9270,7 @@ function buildNarrativePrompt() {
 
   const prompt = `You are an expert hospice clinical documentation specialist with deep knowledge of CMS hospice benefit standards, 42 CFR §418, LCD requirements, MAC audit guidance, and NHPCO guidelines.
 
-A hospice admission nurse needs help tightening up her admission narrative. Please:
+A hospice admission nurse needs help STRENGTHENING her admission narrative. This is a real rewrite, not a copy edit: do not hand back her sentences in the same order with small word changes. Please:
 1. Rewrite it so it reads like a skilled, experienced hospice RN wrote it herself at the end of the visit — clear, specific, and believable to an auditor as genuine nurse charting (see LENGTH AND VOICE RULES below)
 2. Make sure each of these required hospice admission elements that IS in the draft comes through clearly (routine items like medication review, verbal certification, and IDG coordination need only one short sentence each; the depression screening must state that depression was addressed AND the outcome, e.g. "denied feelings of depression or hopelessness; no observable signs of depression" or "unable to participate; no observable signs, caregiver reports no concerns" — never name or add a screening tool the nurse did not use):
    - Patient and caregiver identification and relationship
@@ -9286,6 +9286,16 @@ A hospice admission nurse needs help tightening up her admission narrative. Plea
 
 CRITICAL — DO NOT WRITE ABOUT GAPS INSIDE THE NARRATIVE ITSELF: The STRENGTHENED NARRATIVE section must describe ONLY what actually happened during the visit and what was actually assessed or documented in the draft notes below. NEVER write sentences in the narrative stating that something "was not included," "was not documented," "should be completed," "is missing from the notes," or similar — that kind of statement must NEVER appear inside the narrative text, because this narrative may be copied directly into the permanent clinical record, and a sentence documenting that documentation is missing becomes a compliance liability once it's in the chart. If an element is missing or incomplete, simply omit any mention of it from the narrative and instead flag it ONLY in the ELEMENT CHECKLIST section below, marked MISSING or PARTIAL. The narrative and the checklist serve different purposes: the narrative describes the visit as documented; the checklist tells the nurse what still needs follow-up before this narrative can be considered complete.
 
+HOW TO STRENGTHEN IT (Nov 2026):
+- REORGANIZE into a clear clinical story, in this order (one short paragraph each, skip any with nothing documented):
+  1) Who and where — pt, primary dx and related conditions, living situation / caregiver.
+  2) Decline over time — then vs. now, side by side: function/ADLs, ambulation, falls, hospitalizations/ED visits, weight, intake, PPS/FAST/KPS.
+  3) Today's assessment — key findings, vitals/SpO2, symptoms with severity, pain, current comfort meds/treatments and their effect, DME.
+  4) Goals and plan — pt/family goals, education, understanding of hospice, plus any med review, verbal cert, depression outcome and IDG coordination the draft contains.
+- SHARPEN THE CLINICAL LANGUAGE using only documented facts: precise terms (e.g. "dyspnea on minimal exertion", "SpO2 87% on RA"), and do the math the draft supports — weight loss as pounds AND percent over the stated timeframe (e.g. "19 lb (14%) loss over 6 months"), PPS change, number of falls/hospitalizations in the stated period.
+- CONNECT findings the draft already links (e.g. "requires rest after 10–15 ft due to dyspnea and fatigue", "anxiety increases with SOB", "nebulizer 3–4x/day with limited relief") so the decline reads as one picture, and end paragraph 2 with ONE short plain-language trend sentence built from the documented facts (e.g. "Pt has had a steady functional, nutritional and respiratory decline over the past 6 months.") — no regulatory wording.
+- Do not open with "I admitted this [age]-year-old…" boilerplate; start with the patient and setting the way a nurse charts.
+
 LENGTH AND VOICE RULES — THESE MATTER AS MUCH AS CONTENT:
 - KEEP EVERY PROGNOSTIC FACT — THIS OUTRANKS LENGTH: Never drop a fact to save words. Cut wording, not facts. Every one of these that appears in the input MUST appear in the narrative:
   • functional scores (PPS, FAST, KPS, NYHA) and ADL dependence / assist level
@@ -9298,7 +9308,7 @@ LENGTH AND VOICE RULES — THESE MATTER AS MUCH AS CONTENT:
   • comfort meds by name with purpose (a short list is fine), DME and supplies
   • that depression was addressed and its outcome (keep the nurse's own description; do not name a screening tool)
   • education provided and to whom, family understanding, MD/verbal cert, IDG
-- LENGTH: Target ${narrTarget}, achieved by tight wording — short sentences, compact lists, no repetition, no filler, no summarizing conclusions ("consistent with limited prognosis…"). If every fact above cannot fit, go over the target rather than drop a fact. Never pad a short draft with invented detail.
+- LENGTH: Target ${narrTarget}, achieved by tight wording — short sentences, compact lists, no repetition, no filler, no regulatory or prognosis conclusions ("consistent with limited prognosis…") beyond the one plain trend sentence allowed above. If every fact above cannot fit, go over the target rather than drop a fact. Never pad a short draft with invented detail.
 - VOICE: First person, past tense, the way a nurse actually charts ("I met with pt and daughter at bedside…", "Pt reports…", "Daughter states…"). Plain, direct sentences of normal length. Common nursing abbreviations are fine where a nurse would use them (pt, CG, PRN, SOB, PPS, FAST, O2, BLE, hx).
 - FACTS OVER ADJECTIVES: Keep every number, score, and observation from the draft (weights, PPS/FAST/MAC, pain scores, intake, hospitalizations, falls). These carry the prognosis — not descriptive language.
 - DO NOT USE these phrasings, which read as AI-written: "comprehensive", "holistic", "robust", "multifaceted", "meticulous", "it is important to note", "notably", "furthermore", "additionally", "moreover", "demonstrates", "underscores", "highlights", "in alignment with", "ensuring", "in order to", "a testament to", "navigating", "journey", strings of 3+ adjectives, or sentences that restate the same point twice.
