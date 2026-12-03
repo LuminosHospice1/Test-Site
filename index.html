@@ -9444,6 +9444,7 @@ function showNarrativeLengthCheck(ta) {
 var _narrChecklistState = null;
 
 function parseNarrativeChecklist(rawText) {
+  rawText = stripAiPreamble(rawText);
   const sepPatterns = [
     /---\s*ELEMENT CHECKLIST[^\n]*---/i,
     /ELEMENT CHECKLIST:/i,
@@ -16151,14 +16152,20 @@ function buildRecertPrompt() {
     + (notes ? '\n\nOTHER NOTES / NURSE\'S DRAFT:\n' + notes : '')
     + (needsF2F ? '\n\nFACE-TO-FACE ENCOUNTER: ' + (f2f || 'not provided') : '')
     + '\n\nWRITE THE NARRATIVE BY THESE RULES:'
-    + '\n- COMPARE THEN VS. NOW: For each measure given, state both values (e.g. "PPS has declined from 50% to 30%", "weight 142 lb → 128 lb, a 14 lb loss"). Calculate a percent weight change only when both weights are given. These comparisons are the heart of the recert.'
-    + '\n- KEEP EVERY FACT: every number, score, date, event, symptom, medication change, and comorbidity in the input must appear. Cut wording, never facts.'
-    + '\n- BE HONEST: never invent or exaggerate decline. If a measure is unchanged or improved, say so plainly — do not hide it. Describe what the nurse observed; let the physician make the prognosis call.'
+    + '\n- LEAD WITH THE STRONGEST DECLINE, then compare then vs. now: ONE value per measure — the first value this period → the most recent (e.g. "PPS 50% → 30%", "MAC 36 → 33 cm"). Add an in-between value only if it changes the story. NEVER list every visit\'s reading or a string of dates. Calculate a percent weight change only when both weights are given.'
+    + '\n- KEEP THE FACTS THAT SHOW STATUS OR DECLINE: functional scores, ADL/mobility and transfer needs, nutrition (MAC, intake, weight), disease-specific findings, O2 needs, new or worsening symptoms, infections, falls, wounds, hospitalizations, new neuro/cognitive changes, comfort meds and changes. LEAVE OUT logistics and routine detail (activities, where belongings are kept, bed angle, narcotic counts, hearing aids/dentures, who was called on which date).'
+    + '\n- FLUID vs. WASTING: in heart failure, renal or liver disease, or any fluid overload/diuresis, do NOT present a rapid weight drop (e.g. more than 5 lb in a week) as wasting. Call it weight change with diuresis/fluid shifts unless the input says it is true loss, and use MAC and intake to show nutritional decline.'
+    + '\n- NEW FINDINGS: state significant new findings (new neuro or cognitive changes, new infections, new O2 needs, new skin breakdown) clearly in the status paragraph.'
+    + '\n- CHART CONFLICTS STAY OUT: if the input has conflicting entries (e.g. two NYHA classes, two MAC values, clothed vs. unclothed weights), do NOT write the conflict into the narrative — use the best-supported value and list the conflict in the checklist for chart correction.'
+    + '\n- NO NAMES: refer to staff and family by role (facility nurse, DON, niece/DPOA, CG). Do not name the facility, staff or family members.'
+    + '\n- RN SCOPE: the RN obtains orders, never "ordered" a test or medication — write "obtained order from MD for…".'
+    + '\n- BE HONEST, ONCE: never invent or exaggerate decline. If a measure is unchanged or improved, say so in ONE plain sentence with the documented context (e.g. "PPS was 30% at admission, taken just after an acute hospitalization; it has been 40%, her pre-hospital baseline, since 9/11"). Do not list improvements visit by visit, and do not add negatives the decline story does not need (e.g. "no weight loss before admission"). Describe what the nurse observed; let the physician make the prognosis call.'
     + '\n- VOICE: an experienced hospice RN charting — first person for what you observed ("I assessed…", "Pt now requires…"), present tense for current status. Plain, direct sentences. Normal nursing abbreviations are fine (pt, CG, PRN, PPS, O2, SOB).'
     + '\n- NO AI-SOUNDING WORDS: avoid "comprehensive", "holistic", "notably", "furthermore", "moreover", "it is important to note", "demonstrates", "underscores", "ensuring", strings of adjectives.'
     + '\n- NO REGULATORY LANGUAGE: do not mention CMS, LCD, Medicare, "meets criteria", or "prognosis of six months or less". Do not state or predict prognosis — that is the physician\'s determination.'
     + (needsF2F ? '\n- If the face-to-face encounter date/clinician is given, include one short sentence noting it.' : '')
-    + '\n- LENGTH: about ' + target + ', 2–3 short paragraphs (status & decline comparison; events & symptoms; current plan/care needs). If every fact cannot fit, go over rather than drop a fact.'
+    + '\n- LENGTH: about ' + target + ' and NEVER more than 450 words, 2–3 short paragraphs (status & decline comparison; events & symptoms; current plan/care needs). Summarize; do not transcribe the chart.'
+    + '\n- Reply with ONLY the format below — no introduction, no comments about what you changed.'
     + '\n- NEVER write about missing information inside the narrative ("was not documented", "should be obtained") — that goes only in the checklist.'
     + '\n\nFORMAT YOUR RESPONSE EXACTLY AS:'
     + '\n\nRECERTIFICATION NARRATIVE:\n[the narrative — paragraphs only, no headers, no bullets]'
@@ -16168,7 +16175,9 @@ function buildRecertPrompt() {
     + '\n- Nutritional status compared (weight, MAC, or intake)'
     + '\n- Events this period (hospitalizations, infections, falls, wounds) or a statement that none occurred'
     + '\n- Current symptom burden and how it is managed'
-    + '\n- Disease-specific indicators for the primary diagnosis'
+    + '\n- Disease-specific indicators for the primary diagnosis (e.g. heart failure: NYHA class, EF, on optimal treatment or not a candidate, symptoms at rest)'
+    + '\n- Significant new findings this period, and whether MD notification is documented'
+    + '\n- Chart conflicts to correct (list any conflicting entries found in the input, or "none found")'
     + (needsF2F ? '\n- Face-to-face encounter (date and clinician)' : '')
     + '\n\nSUMMARY: [one sentence — "Ready for MD review" or what to add first. If the input does not show decline, say so here and suggest discussing with the hospice physician.]';
 
@@ -16177,17 +16186,27 @@ function buildRecertPrompt() {
   wrap.style.display = 'block';
   wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+// Drop a chatty Copilot intro ("Here is a revised narrative… I did not change your document.")
+// that comes before the section heading — it must never be copied into the chart (Dec 2026).
+function stripAiPreamble(raw) {
+  var h = String(raw).search(/(?:^|\s)(?:#{1,6}\s*)?(?:\*{1,2})?(?:RN\s+|UPDATED\s+|STRENGTHENED\s+|REVISED\s+)?(?:RECERT(?:IFICATION)?\s+)?(?:NARRATIVE|SUMMARY)\s*:/i);
+  if (h > 0 && h < 800) {
+    var before = raw.slice(0, h);
+    if (/\b(here is|here's|i (did not|didn't|have|made|kept|tightened|revised)|below is|revised|updated version|as requested)\b/i.test(before)) return raw.slice(h).replace(/^\s+/, '');
+  }
+  return raw;
+}
 function handleRecertPasteBack() {
   var ta = document.getElementById('rc-paste');
-  var raw = ta.value;
+  var raw = stripAiPreamble(ta.value);
   var m = raw.search(/---\s*ELEMENT CHECKLIST[^\n]*---|ELEMENT CHECKLIST:|ELEMENT CHECKLIST\s*$/im);
   var narrative = m !== -1 ? raw.slice(0, m) : raw;
   var checklist = m !== -1 ? raw.slice(m) : '';
   narrative = narrative
-    .replace(/^\s*(?:#{1,6}\s*)?(?:\*{1,2})?\s*(?:RN\s+|UPDATED\s+|STRENGTHENED\s+|REVISED\s+)?(?:RECERT(?:IFICATION)?\s+)?(?:SUMMARY|NARRATIVE)\s*:?\s*(?:\*{1,2})?\s*:?[ \t]*(?:\r?\n)+/i, '')
+    .replace(/^\s*(?:#{1,6}\s*)?(?:\*{1,2})?\s*(?:RN\s+|UPDATED\s+|STRENGTHENED\s+|REVISED\s+)?(?:RECERT(?:IFICATION)?\s+)?(?:SUMMARY|NARRATIVE)\s*:?\s*(?:\*{1,2})?\s*:?(?:[ \t]*(?:\r?\n)+|[ \t]+)/i, '')
     .replace(/(?:\r?\n)\s*[-–—_*]{3,}\s*$/, '')
     .trim();
-  if (narrative !== raw) ta.value = narrative;
+  if (narrative !== ta.value) ta.value = narrative;
 
   // Checklist
   var box = document.getElementById('rc-checklist');
@@ -16211,7 +16230,7 @@ function handleRecertPasteBack() {
   } else { meta.style.display = 'none'; }
   var words = narrative ? narrative.split(/\s+/).filter(Boolean).length : 0;
   var len = document.getElementById('rc-length');
-  if (words > 500) { len.textContent = words + ' words — on the long side. You can ask Copilot to "tighten the wording without removing any clinical facts."'; len.style.display = 'block'; }
+  if (words > 450) { len.textContent = words + ' words — too long for a recert summary. Rebuild the prompt with one then → now value per measure instead of every visit\'s notes, rather than asking Copilot to revise it.'; len.style.display = 'block'; }
   else len.style.display = 'none';
 }
 </script>
