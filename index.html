@@ -4170,7 +4170,8 @@ Dependence on supplemental oxygen (continuous use)"></textarea>
       </div>
       <div class="checker-field">
         <label>Primary Hospice Diagnosis <span style="color:#c0392b">*</span></label>
-        <input type="text" id="rc-primary" placeholder="e.g. Alzheimer's dementia, end-stage COPD">
+        <input type="text" id="rc-primary" placeholder="e.g. Alzheimer's dementia, end-stage COPD" oninput="rcShowDxTips()">
+        <div id="rc-dx-tips" class="rc-tips" style="display:none"></div>
       </div>
 
       <div class="checker-field">
@@ -15997,6 +15998,9 @@ async function toggleTrainingMode() {
 .nc-tip{font-size:.8rem;color:var(--text-mid);background:var(--row-alt);border-radius:6px;padding:8px 12px;margin-top:4px}
 .rc-grid{display:grid;grid-template-columns:minmax(110px,.8fr) 1fr 1fr 1fr;gap:6px;align-items:center}
 .rc-grid .rc-h span,.rc-grid .rc-l small{font-weight:400;text-transform:none;letter-spacing:0;color:var(--text-lt)}
+.rc-tips{margin-top:8px;padding:9px 12px;background:#f4f7fc;border:1px solid #d6e0f0;border-radius:6px;font-size:.8rem;color:var(--text-mid);line-height:1.5}
+.rc-tips ul{margin:4px 0 0 18px;padding:0}
+.rc-chk-item.tip{background:#f4f7fc;color:var(--text-mid)}
 .rc-hint{font-size:.78rem;color:var(--text-mid);margin:0 0 8px;line-height:1.5}
 .rc-grid .rc-h{font-size:.72rem;font-weight:700;color:var(--text-lt);text-transform:uppercase;letter-spacing:.04em}
 .rc-grid .rc-l{font-size:.84rem;font-weight:600;color:var(--navy)}
@@ -16119,6 +16123,59 @@ function renderNonCovered(parsed, codeSource) {
    RECERTIFICATION NARRATIVE — RN summary built through Copilot (PHI stays
    in the Luminos Copilot account; nothing here goes to our AI function).
    ════════════════════════════════════════════════════════════════════════ */
+// ── Optional disease-specific suggestions (Dec 2026) ─────────────────────────
+// General LCD guidance, shown as SUGGESTIONS ONLY — never required, never a pass/fail step.
+// They nudge the nurse to include details that strengthen the recert IF they are documented.
+var RC_DX_TIPS = [
+  { name: 'heart failure', rx: /\b(CHF|heart failure|HFrEF|HFpEF|cardiomyopath|I50|I42)\b|cardiac/i, tips: [
+    'NYHA class IV — symptoms at rest or with any activity',
+    'Ejection fraction (EF 20% or less is supportive)',
+    'Optimally treated (diuretics, vasodilators/ACE/ARB) — or not a candidate / declined further treatment',
+    'Arrhythmias, syncope, history of cardiac arrest or cardiogenic stroke' ] },
+  { name: 'dementia', rx: /dementia|alzheimer|\bG30|\bF0[1-3]|lewy|frontotemporal/i, tips: [
+    'FAST 7 or beyond, with stages reached in order',
+    'Speech limited to about 6 words or fewer / cannot communicate meaningfully',
+    'In the past 12 months: aspiration pneumonia, pyelonephritis, sepsis, stage 3–4 pressure injury, or recurrent fever after antibiotics',
+    'Weight loss of 10% or more in 6 months, or albumin under 2.5' ] },
+  { name: 'COPD / lung disease', rx: /\bCOPD\b|emphysema|chronic bronchitis|pulmonary fibrosis|\bILD\b|\bJ4[3-4]|\bJ84|lung disease/i, tips: [
+    'Dyspnea at rest, poorly responsive to bronchodilators',
+    'Resting SpO2 88% or less (or pO2 55 or less) on room air — or on supplemental O2',
+    'pCO2 50 or higher (hypercapnia)',
+    'More ED visits / hospitalizations for respiratory infection or failure',
+    'Right heart failure (cor pulmonale), resting HR over 100, unintentional weight loss over 10% in 6 months' ] },
+  { name: 'cancer', rx: /cancer|carcinoma|malignan|metasta|lymphoma|leukemia|myeloma|sarcoma|glioblastoma|\bNSCLC\b|\bSCLC\b|tumou?r|\bC\d{2}/i, tips: [
+    'Metastatic or advanced-stage disease (sites)',
+    'PPS 70% or less and declining',
+    'Declined, or no longer a candidate for, disease-directed treatment (chemo, radiation, surgery)',
+    'Complications: hypercalcemia, cachexia, malignant effusions, recurrent infections' ] },
+  { name: 'kidney disease', rx: /\b(ESRD|CKD|N18|N17)\b|renal|kidney/i, tips: [
+    'Not seeking dialysis or transplant — or stopping dialysis',
+    'Creatinine clearance under 10 (under 15 if diabetic), or creatinine over 8 (over 6 if diabetic)',
+    'Uremic signs: confusion, nausea, pruritus, restlessness, oliguria; potassium over 7; fluid overload' ] },
+  { name: 'liver disease', rx: /cirrhosis|liver|hepat|\bK7[0-4]/i, tips: [
+    'INR over 1.5 and albumin under 2.5',
+    'Refractory ascites, SBP, hepatorenal syndrome, encephalopathy, or variceal bleeding',
+    'Not a transplant candidate, or declined' ] },
+  { name: 'stroke', rx: /\b(CVA|stroke|I63|I69|I61)\b|cerebrovascular/i, tips: [
+    'PPS 40% or less',
+    'Unable to maintain hydration or calories — weight loss over 10% in 6 months, albumin under 2.5, dysphagia',
+    'Aspiration pneumonia, sepsis, stage 3–4 pressure injury, recurrent fever' ] },
+  { name: 'ALS / neuromuscular', rx: /\bALS\b|amyotrophic|motor neuron|parkinson|multiple sclerosis|\bMS\b|huntington/i, tips: [
+    'Rapid progression in the past 12 months (independent → wheelchair/bedbound, normal → barely intelligible speech)',
+    'Breathing: vital capacity under 30%, dyspnea at rest, O2 at rest, declined ventilation',
+    'Nutrition: declined feeding tube, weight loss, dehydration',
+    'Aspiration pneumonia, sepsis, stage 3–4 pressure injury' ] }
+];
+function rcDxTips(dx) { return RC_DX_TIPS.filter(function(t) { return t.rx.test(String(dx || '')); })[0] || null; }
+function rcShowDxTips() {
+  var box = document.getElementById('rc-dx-tips'); if (!box) return;
+  var t = rcDxTips(document.getElementById('rc-primary').value);
+  if (!t) { box.style.display = 'none'; return; }
+  box.innerHTML = '💡 <strong>Optional — details that strengthen a ' + escapeHtml(t.name) + ' recert, if they are documented:</strong><ul>'
+    + t.tips.map(function(x) { return '<li>' + escapeHtml(x) + '</li>'; }).join('') + '</ul><span style="font-size:.74rem">Suggestions only — add what applies to your patient; nothing here is required to build the summary.</span>';
+  box.style.display = 'block';
+}
+
 function rcTogglePeriod() {
   var p = document.getElementById('rc-period').value;
   document.getElementById('rc-f2f-wrap').style.display = (p === '3' || p === '4') ? 'block' : 'none';
@@ -16147,7 +16204,7 @@ function rcChange(key, from, to) {
 function clearRecert() {
   ['rc-f2f','rc-primary','rc-events','rc-symptoms','rc-notes','rc-paste'].forEach(function(id) { document.getElementById(id).value = ''; });
   RC_ROWS.forEach(function(r) { ['a','p','c'].forEach(function(x) { document.getElementById('rc-' + r[0] + '-' + x).value = ''; }); });
-  document.getElementById('rc-period').value = '2'; rcTogglePeriod();
+  document.getElementById('rc-period').value = '2'; rcTogglePeriod(); rcShowDxTips();
   ['rc-prompt-wrap','rc-length','rc-meta','rc-checklist'].forEach(function(id) { document.getElementById(id).style.display = 'none'; });
 }
 function buildRecertPrompt() {
@@ -16217,7 +16274,8 @@ function buildRecertPrompt() {
     + '\n- Significant new findings this period, and whether MD notification is documented'
     + '\n- Chart conflicts to correct (list any conflicting entries found in the input, or "none found")'
     + (needsF2F ? '\n- Face-to-face encounter (date and clinician)' : '')
-    + '\n\nSUMMARY: [one sentence — "Ready for MD review" or what to add first. If the input does not show decline, say so here and suggest discussing with the hospice physician.]';
+    + '\n\nSUMMARY: [one sentence — "Ready for MD review" or what to add first. If the input does not show decline, say so here and suggest discussing with the hospice physician.]'
+    + (rcDxTips(primary) ? '\n\nOPTIONAL DETAILS TO CONSIDER (suggestions only — do NOT count these in the checklist or the SUMMARY, and never put them in the narrative): list up to 4 of the following that the input does NOT already include, each on its own line starting with 💡 — if all are covered, write "💡 None — key details already included."\n' + rcDxTips(primary).tips.map(function(x) { return '- ' + x; }).join('\n') : '');
 
   document.getElementById('rc-prompt').textContent = prompt;
   var wrap = document.getElementById('rc-prompt-wrap');
@@ -16251,7 +16309,10 @@ function handleRecertPasteBack() {
   if (checklist) {
     var lines = checklist.split('\n').map(function(l) { return l.trim(); }).filter(Boolean);
     var items = [];
+    var tips = [];
     lines.forEach(function(l) {
+      if (/^[-*•]?\s*💡/.test(l)) { tips.push(l.replace(/^[-*•]?\s*💡\s*/, '')); return; }
+      if (/^OPTIONAL DETAILS/i.test(l)) return;
       if (/^Mark each/i.test(l) || /^SUMMARY:/i.test(l) || /^ELEMENT CHECKLIST/i.test(l) || /^-{3,}$/.test(l)) return;
       if (/^(✅|⚠️|⚠|❌|-\s*(✅|⚠️|❌))/.test(l) || /\b(PRESENT|PARTIAL|MISSING)\b/.test(l)) items.push(l);
       else if (items.length && /^([-•*◦]|\d+[.)])\s+/.test(l)) items[items.length - 1] += ' ' + l.replace(/^([-•*◦]|\d+[.)])\s+/, '• ');
@@ -16260,6 +16321,7 @@ function handleRecertPasteBack() {
     box.innerHTML = '<div class="rc-chk"><div class="rc-chk-hd">Element Checklist — not part of the narrative</div>'
       + items.map(function(l) { var cls = /❌|MISSING/.test(l) ? 'bad' : (/⚠|PARTIAL/.test(l) ? 'part' : ''); return '<div class="rc-chk-item ' + cls + '">' + escapeHtml(l.replace(/^[-*•]\s*/, '')) + '</div>'; }).join('')
       + (summary ? '<div class="rc-chk-item" style="font-weight:600;color:var(--navy)">' + escapeHtml(summary) + '</div>' : '')
+      + (tips.length ? '<div class="rc-chk-item tip"><strong>💡 Optional — could strengthen this if documented:</strong><br>' + tips.map(function(t) { return '• ' + escapeHtml(t); }).join('<br>') + '</div>' : '')
       + '</div>';
     box.style.display = 'block';
   }
