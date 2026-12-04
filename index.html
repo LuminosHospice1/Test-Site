@@ -4176,15 +4176,26 @@ Dependence on supplemental oxygen (continuous use)"></textarea>
 
       <div class="checker-field">
         <label>Admission → Last Cert → Now <span style="font-weight:400;color:var(--text-lt);text-transform:none">(fill what you have — decline is shown by the comparison)</span></label>
-        <div class="rc-hint" id="rc-adm-hint">Admission is optional. If the last cert <em>was</em> the admission (2nd benefit period), leave it blank. For patients on service longer, the admission values show the full trend. Numbers only is fine — PPS is read as %, weight as lb, MAC as cm, and intake as % of meals.</div>
+        <div class="rc-hint" id="rc-adm-hint">Admission is optional. If the last cert <em>was</em> the admission (2nd benefit period), leave it blank. For patients on service longer, the admission values show the full trend. Numbers only is fine — PPS, EF and SpO2 are read as %, weight as lb, MAC as cm, intake as % of meals. Disease-specific rows (NYHA/EF, ECOG, FAST/speech, SpO2, labs) appear once you enter the primary diagnosis. Vitality Index scores are in Firenote — use the scores closest to each date.</div>
         <div class="rc-grid">
           <div class="rc-h"></div><div class="rc-h">Admission <span>(optional)</span></div><div class="rc-h">Last cert</div><div class="rc-h">Now</div>
           <div class="rc-l">PPS <small>(%)</small></div><input id="rc-pps-a" placeholder="e.g. 70%" onblur="rcNormField(this,'pps')"><input id="rc-pps-p" placeholder="e.g. 50%" onblur="rcNormField(this,'pps')"><input id="rc-pps-c" placeholder="e.g. 30%" onblur="rcNormField(this,'pps')">
+          <div class="rc-l">Vitality Index <small>(0–100)</small></div><input id="rc-vi-a" placeholder="e.g. 72" onblur="rcNormField(this,'vi')"><input id="rc-vi-p" placeholder="e.g. 58" onblur="rcNormField(this,'vi')"><input id="rc-vi-c" placeholder="e.g. 41" onblur="rcNormField(this,'vi')">
           <div class="rc-l">Weight <small>(lb)</small></div><input id="rc-wt-a" placeholder="e.g. 160 lb" onblur="rcNormField(this,'wt')"><input id="rc-wt-p" placeholder="e.g. 142 lb" onblur="rcNormField(this,'wt')"><input id="rc-wt-c" placeholder="e.g. 128 lb" onblur="rcNormField(this,'wt')">
           <div class="rc-l">MAC <small>(cm)</small></div><input id="rc-mac-a" placeholder="e.g. 26 cm" onblur="rcNormField(this,'mac')"><input id="rc-mac-p" placeholder="e.g. 24 cm" onblur="rcNormField(this,'mac')"><input id="rc-mac-c" placeholder="e.g. 21.5 cm" onblur="rcNormField(this,'mac')">
-          <div class="rc-l">FAST / disease scale</div><input id="rc-scale-a" placeholder="e.g. FAST 6d"><input id="rc-scale-p" placeholder="e.g. FAST 7a"><input id="rc-scale-c" placeholder="e.g. FAST 7c">
+          <div class="rc-l" data-dx="heart" style="display:none">NYHA class</div><input id="rc-nyha-a" data-dx="heart" style="display:none" placeholder="e.g. NYHA III"><input id="rc-nyha-p" data-dx="heart" style="display:none" placeholder="e.g. NYHA III"><input id="rc-nyha-c" data-dx="heart" style="display:none" placeholder="e.g. NYHA IV">
+          <div class="rc-l" data-dx="heart" style="display:none">Ejection fraction <small>(%)</small></div><input id="rc-ef-a" data-dx="heart" style="display:none" placeholder="e.g. 30%" onblur="rcNormField(this,'ef')"><input id="rc-ef-p" data-dx="heart" style="display:none" placeholder="e.g. 25%" onblur="rcNormField(this,'ef')"><input id="rc-ef-c" data-dx="heart" style="display:none" placeholder="e.g. 20%" onblur="rcNormField(this,'ef')">
+          <div class="rc-l" data-dx="cancer" style="display:none">ECOG / KPS</div><input id="rc-ecog-a" data-dx="cancer" style="display:none" placeholder="e.g. ECOG 2"><input id="rc-ecog-p" data-dx="cancer" style="display:none" placeholder="e.g. ECOG 3"><input id="rc-ecog-c" data-dx="cancer" style="display:none" placeholder="e.g. ECOG 4">
+          <div class="rc-l" data-dx="dementia" style="display:none">FAST</div><input id="rc-fast-a" data-dx="dementia" style="display:none" placeholder="e.g. FAST 6d"><input id="rc-fast-p" data-dx="dementia" style="display:none" placeholder="e.g. FAST 7a"><input id="rc-fast-c" data-dx="dementia" style="display:none" placeholder="e.g. FAST 7c">
+          <div class="rc-l" data-dx="dementia" style="display:none">Speech</div><input id="rc-speech-a" data-dx="dementia" style="display:none" placeholder="e.g. short sentences"><input id="rc-speech-p" data-dx="dementia" style="display:none" placeholder="e.g. a few words"><input id="rc-speech-c" data-dx="dementia" style="display:none" placeholder="e.g. 1–2 words">
+          <div class="rc-l" data-dx="lung" style="display:none">Resting SpO2 on RA <small>(%)</small></div><input id="rc-spo2-a" data-dx="lung" style="display:none" placeholder="e.g. 92%" onblur="rcNormField(this,'spo2')"><input id="rc-spo2-p" data-dx="lung" style="display:none" placeholder="e.g. 90%" onblur="rcNormField(this,'spo2')"><input id="rc-spo2-c" data-dx="lung" style="display:none" placeholder="e.g. 87%" onblur="rcNormField(this,'spo2')">
+          <div class="rc-l" data-dx="renal" style="display:none">Creatinine / eGFR</div><input id="rc-renal-a" data-dx="renal" style="display:none" placeholder="e.g. Cr 4.1, eGFR 14"><input id="rc-renal-p" data-dx="renal" style="display:none" placeholder="e.g. Cr 5.8, eGFR 9"><input id="rc-renal-c" data-dx="renal" style="display:none" placeholder="e.g. Cr 7.4, eGFR 7">
+          <div class="rc-l" data-dx="liver" style="display:none">INR / albumin</div><input id="rc-liver-a" data-dx="liver" style="display:none" placeholder="e.g. INR 1.4, alb 3.0"><input id="rc-liver-p" data-dx="liver" style="display:none" placeholder="e.g. INR 1.8, alb 2.6"><input id="rc-liver-c" data-dx="liver" style="display:none" placeholder="e.g. INR 2.3, alb 2.2">
+          <div class="rc-l">O2 / SpO2</div><input id="rc-o2-a" placeholder="e.g. RA, 95%"><input id="rc-o2-p" placeholder="e.g. 2 L at night"><input id="rc-o2-c" placeholder="e.g. 3 L continuous, 89%">
+          <div class="rc-l">Sleep / alertness</div><input id="rc-sleep-a" placeholder="e.g. 8–9 hrs"><input id="rc-sleep-p" placeholder="e.g. 12 hrs"><input id="rc-sleep-c" placeholder="e.g. 18–20 hrs, drowsy">
           <div class="rc-l">ADLs / mobility</div><input id="rc-adl-a" placeholder="e.g. independent"><input id="rc-adl-p" placeholder="e.g. walker, assist x1"><input id="rc-adl-c" placeholder="e.g. bedbound, total care">
-          <div class="rc-l">Oral intake</div><input id="rc-intake-a" onblur="rcNormField(this,'intake')" placeholder="e.g. 100% of meals"><input id="rc-intake-p" onblur="rcNormField(this,'intake')" placeholder="e.g. 50% of meals"><input id="rc-intake-c" onblur="rcNormField(this,'intake')" placeholder="e.g. bites only">
+          <div class="rc-l">Oral intake <small>(% of meals)</small></div><input id="rc-intake-a" placeholder="e.g. 100% of meals" onblur="rcNormField(this,'intake')"><input id="rc-intake-p" placeholder="e.g. 50% of meals" onblur="rcNormField(this,'intake')"><input id="rc-intake-c" placeholder="e.g. bites only" onblur="rcNormField(this,'intake')">
+          <div class="rc-l">Other scale</div><input id="rc-scale-a" placeholder="optional"><input id="rc-scale-p" placeholder="optional"><input id="rc-scale-c" placeholder="e.g. any other score">
         </div>
       </div>
       <div class="checker-field">
@@ -16127,40 +16138,40 @@ function renderNonCovered(parsed, codeSource) {
 // General LCD guidance, shown as SUGGESTIONS ONLY — never required, never a pass/fail step.
 // They nudge the nurse to include details that strengthen the recert IF they are documented.
 var RC_DX_TIPS = [
-  { name: 'heart failure', rx: /\b(CHF|heart failure|HFrEF|HFpEF|cardiomyopath|I50|I42)\b|cardiac/i, tips: [
+  { key: 'heart', name: 'heart failure', rx: /\b(CHF|heart failure|HFrEF|HFpEF|cardiomyopath|I50|I42)\b|cardiac/i, tips: [
     'NYHA class IV — symptoms at rest or with any activity',
     'Ejection fraction (EF 20% or less is supportive)',
     'Optimally treated (diuretics, vasodilators/ACE/ARB) — or not a candidate / declined further treatment',
     'Arrhythmias, syncope, history of cardiac arrest or cardiogenic stroke' ] },
-  { name: 'dementia', rx: /dementia|alzheimer|\bG30|\bF0[1-3]|lewy|frontotemporal/i, tips: [
+  { key: 'dementia', name: 'dementia', rx: /dementia|alzheimer|\bG30|\bF0[1-3]|lewy|frontotemporal/i, tips: [
     'FAST 7 or beyond, with stages reached in order',
     'Speech limited to about 6 words or fewer / cannot communicate meaningfully',
     'In the past 12 months: aspiration pneumonia, pyelonephritis, sepsis, stage 3–4 pressure injury, or recurrent fever after antibiotics',
     'Weight loss of 10% or more in 6 months, or albumin under 2.5' ] },
-  { name: 'COPD / lung disease', rx: /\bCOPD\b|emphysema|chronic bronchitis|pulmonary fibrosis|\bILD\b|\bJ4[3-4]|\bJ84|lung disease/i, tips: [
+  { key: 'lung', name: 'COPD / lung disease', rx: /\bCOPD\b|emphysema|chronic bronchitis|pulmonary fibrosis|\bILD\b|\bJ4[3-4]|\bJ84|lung disease/i, tips: [
     'Dyspnea at rest, poorly responsive to bronchodilators',
     'Resting SpO2 88% or less (or pO2 55 or less) on room air — or on supplemental O2',
     'pCO2 50 or higher (hypercapnia)',
     'More ED visits / hospitalizations for respiratory infection or failure',
     'Right heart failure (cor pulmonale), resting HR over 100, unintentional weight loss over 10% in 6 months' ] },
-  { name: 'cancer', rx: /cancer|carcinoma|malignan|metasta|lymphoma|leukemia|myeloma|sarcoma|glioblastoma|\bNSCLC\b|\bSCLC\b|tumou?r|\bC\d{2}/i, tips: [
+  { key: 'cancer', name: 'cancer', rx: /cancer|carcinoma|malignan|metasta|lymphoma|leukemia|myeloma|sarcoma|glioblastoma|\bNSCLC\b|\bSCLC\b|tumou?r|\bC\d{2}/i, tips: [
     'Metastatic or advanced-stage disease (sites)',
     'PPS 70% or less and declining',
     'Declined, or no longer a candidate for, disease-directed treatment (chemo, radiation, surgery)',
     'Complications: hypercalcemia, cachexia, malignant effusions, recurrent infections' ] },
-  { name: 'kidney disease', rx: /\b(ESRD|CKD|N18|N17)\b|renal|kidney/i, tips: [
+  { key: 'renal', name: 'kidney disease', rx: /\b(ESRD|CKD|N18|N17)\b|renal|kidney/i, tips: [
     'Not seeking dialysis or transplant — or stopping dialysis',
     'Creatinine clearance under 10 (under 15 if diabetic), or creatinine over 8 (over 6 if diabetic)',
     'Uremic signs: confusion, nausea, pruritus, restlessness, oliguria; potassium over 7; fluid overload' ] },
-  { name: 'liver disease', rx: /cirrhosis|liver|hepat|\bK7[0-4]/i, tips: [
+  { key: 'liver', name: 'liver disease', rx: /cirrhosis|liver|hepat|\bK7[0-4]/i, tips: [
     'INR over 1.5 and albumin under 2.5',
     'Refractory ascites, SBP, hepatorenal syndrome, encephalopathy, or variceal bleeding',
     'Not a transplant candidate, or declined' ] },
-  { name: 'stroke', rx: /\b(CVA|stroke|I63|I69|I61)\b|cerebrovascular/i, tips: [
+  { key: 'stroke', name: 'stroke', rx: /\b(CVA|stroke|I63|I69|I61)\b|cerebrovascular/i, tips: [
     'PPS 40% or less',
     'Unable to maintain hydration or calories — weight loss over 10% in 6 months, albumin under 2.5, dysphagia',
     'Aspiration pneumonia, sepsis, stage 3–4 pressure injury, recurrent fever' ] },
-  { name: 'ALS / neuromuscular', rx: /\bALS\b|amyotrophic|motor neuron|parkinson|multiple sclerosis|\bMS\b|huntington/i, tips: [
+  { key: 'neuro', name: 'ALS / neuromuscular', rx: /\bALS\b|amyotrophic|motor neuron|parkinson|multiple sclerosis|\bMS\b|huntington/i, tips: [
     'Rapid progression in the past 12 months (independent → wheelchair/bedbound, normal → barely intelligible speech)',
     'Breathing: vital capacity under 30%, dyspnea at rest, O2 at rest, declined ventilation',
     'Nutrition: declined feeding tube, weight loss, dehydration',
@@ -16170,6 +16181,13 @@ function rcDxTips(dx) { return RC_DX_TIPS.filter(function(t) { return t.rx.test(
 function rcShowDxTips() {
   var box = document.getElementById('rc-dx-tips'); if (!box) return;
   var t = rcDxTips(document.getElementById('rc-primary').value);
+  // Disease-specific comparison rows (NYHA/EF, ECOG, FAST/speech, SpO2, labs) appear only for a matching dx;
+  // a row that already has data stays visible even if the dx changes.
+  document.querySelectorAll('.rc-grid [data-dx]').forEach(function(el) {
+    var key = el.getAttribute('data-dx');
+    var rowHasData = Array.prototype.some.call(document.querySelectorAll('.rc-grid input[data-dx="' + key + '"]'), function(i) { return i.value.trim(); });
+    el.style.display = ((t && t.key === key) || rowHasData) ? '' : 'none';
+  });
   if (!t) { box.style.display = 'none'; return; }
   box.innerHTML = '💡 <strong>Optional — details that strengthen a ' + escapeHtml(t.name) + ' recert, if they are documented:</strong><ul>'
     + t.tips.map(function(x) { return '<li>' + escapeHtml(x) + '</li>'; }).join('') + '</ul><span style="font-size:.74rem">Suggestions only — add what applies to your patient; nothing here is required to build the summary.</span>';
@@ -16180,13 +16198,14 @@ function rcTogglePeriod() {
   var p = document.getElementById('rc-period').value;
   document.getElementById('rc-f2f-wrap').style.display = (p === '3' || p === '4') ? 'block' : 'none';
 }
-var RC_ROWS = [['pps','PPS'],['wt','Weight'],['mac','MAC'],['scale','FAST / disease scale'],['adl','ADLs / mobility'],['intake','Oral intake']];
+var RC_ROWS = [['pps','PPS'],['vi','Vitality Index'],['wt','Weight'],['mac','MAC'],['nyha','NYHA class'],['ef','Ejection fraction'],['ecog','ECOG / KPS'],['fast','FAST'],['speech','Speech'],['spo2','Resting SpO2 on room air'],['renal','Creatinine / eGFR'],['liver','INR / albumin'],['o2','O2 / SpO2'],['sleep','Sleep / alertness'],['adl','ADLs / mobility'],['intake','Oral intake'],['scale','Other scale']];
 // Units (Dec 2026): a bare number is read in the row's unit — PPS 50 → 50%, weight 142 → 142 lb, MAC 24 → 24 cm.
 // Anything the nurse typed with its own unit (kg, in, "not done") is left as she wrote it.
-var RC_UNITS = { pps: '%', wt: ' lb', mac: ' cm', intake: '% of meals' };
+var RC_UNITS = { pps: '%', wt: ' lb', mac: ' cm', intake: '% of meals', ef: '%', spo2: '%', vi: '' };
 function rcNorm(key, val) {
   val = String(val || '').trim();
-  var u = RC_UNITS[key]; if (!u || !val) return val;
+  if (key === 'vi') { var mv = val.match(/^(?:VI\s*)?(\d{1,3})(?:\s*\/\s*100)?$/i); return (mv && +mv[1] <= 100) ? mv[1] : val; }
+  var u = RC_UNITS[key]; if (u === undefined || !val) return val;
   var m = val.match(/^(\d{1,3}(?:\.\d+)?)\s*(%|percent|lbs?|pounds?|#|cm|centimeters?)?$/i);
   if (!m) return val;
   return m[1] + u;
@@ -16194,7 +16213,13 @@ function rcNorm(key, val) {
 function rcNormField(el, key) { el.value = rcNorm(key, el.value); }
 function rcNum(v) { var m = String(v || '').match(/^(\d+(?:\.\d+)?)\s*(lb|cm)$/); return m ? parseFloat(m[1]) : null; }
 // Worked-out change so Copilot never has to do the math (weight lb and %, MAC cm).
+function rcViZone(v) { v = +v; return v >= 80 ? 'green' : v >= 50 ? 'yellow' : v >= 30 ? 'orange' : 'red'; }
 function rcChange(key, from, to) {
+  if (key === 'vi') {
+    if (!/^\d{1,3}$/.test(from) || !/^\d{1,3}$/.test(to)) return '';
+    var dv = (+to) - (+from), zf = rcViZone(from), zt = rcViZone(to);
+    return ' (' + (dv === 0 ? 'no change' : (dv < 0 ? 'down ' : 'up ') + Math.abs(dv) + ' points') + (zf !== zt ? ', ' + zf + ' → ' + zt + ' zone' : ', ' + zt + ' zone') + ')';
+  }
   if (key !== 'wt' && key !== 'mac') return '';
   var a = rcNum(from), b = rcNum(to); if (a === null || b === null || a === 0) return '';
   var d = Math.round((b - a) * 10) / 10, pct = Math.round(Math.abs(b - a) / a * 1000) / 10;
@@ -16219,7 +16244,11 @@ function buildRecertPrompt() {
     if (!p && !c && !a) return null;
     var line = '- ' + r[1] + ': ';
     if (a) line += 'admission ' + a + ' → ';
-    line += 'last cert ' + (p || 'not recorded') + ' → now ' + (c || 'not recorded');
+    // Only one value? Say just that — "not recorded" invites Copilot to write about missing data.
+    if (p && c) line += 'last cert ' + p + ' → now ' + c;
+    else if (c) line += (a ? '' : '') + 'now ' + c;
+    else if (p) line += 'last cert ' + p + ' (no current value given)';
+    else line += 'no current value given';
     var chg = rcChange(k, p, c); if (chg) line += chg.replace('(', '(since last cert: ');
     var chgA = a ? rcChange(k, a, c) : ''; if (chgA) line += chgA.replace('(', '(since admission: ');
     return line;
@@ -16246,6 +16275,7 @@ function buildRecertPrompt() {
     + '\n- CONNECT CAUSE AND EFFECT the input supports: link a symptom to its result and to the disease (e.g. "dysphagia to solids has limited intake to sips, with an 18 lb (11.5%) loss"; "new left-sided weakness and seizure with known brain metastases"). Never invent a link the input does not support.'
     + '\n- ONE TRAJECTORY SENTENCE of plain facts, early in the narrative: what the patient could do at the start of the period vs. now (e.g. "Within this period pt went from walking with a walker and eating small meals to bedbound on sips only."). This states the change — it is not a verdict.'
     + '\n- KEEP THE FACTS THAT SHOW STATUS OR DECLINE: functional scores, ADL/mobility and transfer needs, nutrition (MAC, intake, weight), disease-specific findings, O2 needs, new or worsening symptoms, infections, falls, wounds, hospitalizations, new neuro/cognitive changes, comfort meds and changes. LEAVE OUT logistics and routine detail (activities, where belongings are kept, bed angle, narcotic counts, hearing aids/dentures, who was called on which date).'
+    + '\n- VITALITY INDEX (Firenote\'s 0–100 score built from 10 domains — cognition, behavior, intake, body reserve/MAC, mobility, ADLs, caregiver support, living environment, symptom burden, instability): when given, report it as a then → now trend with the calculated change and zone exactly as provided (e.g. "Vitality Index 58 (yellow) → 41 (orange), down 17 points"), next to the domains the input shows driving it. Do not explain what the index is or invent domain scores.'
     + '\n- FLUID vs. WASTING: in heart failure, renal or liver disease, or any fluid overload/diuresis, do NOT present a rapid weight drop (e.g. more than 5 lb in a week) as wasting. Call it weight change with diuresis/fluid shifts unless the input says it is true loss, and use MAC and intake to show nutritional decline. When the input ties the drop to diuresis or fluid, mention weight ONCE as a fluid change (e.g. "weight 318 → 273 lb, mostly with diuresis the week of 10/6") — never lead with it, never state the percent as weight loss, and never count it as decline.'
     + '\n- NEW FINDINGS: state significant new findings (new neuro or cognitive changes, new infections, new O2 needs, new skin breakdown) clearly in the status paragraph.'
     + '\n- CHART CONFLICTS STAY OUT: if the input has conflicting entries (e.g. two NYHA classes, two MAC values, clothed vs. unclothed weights), do NOT write the conflict into the narrative — use the best-supported value and list the conflict in the checklist for chart correction. Never build a then → now "decline" on a value the input says is in conflict — state the current value only (e.g. "NYHA IV").'
