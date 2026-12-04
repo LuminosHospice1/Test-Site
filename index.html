@@ -4176,7 +4176,7 @@ Dependence on supplemental oxygen (continuous use)"></textarea>
 
       <div class="checker-field">
         <label>Admission → Last Cert → Now <span style="font-weight:400;color:var(--text-lt);text-transform:none">(fill what you have — decline is shown by the comparison)</span></label>
-        <div class="rc-hint" id="rc-adm-hint">Admission is optional. If the last cert <em>was</em> the admission (2nd benefit period), leave it blank. For patients on service longer, the admission values show the full trend. Numbers only is fine — PPS, EF and SpO2 are read as %, weight as lb, MAC as cm, intake as % of meals. Disease-specific rows (NYHA/EF, ECOG, FAST/speech, SpO2, labs) appear once you enter the primary diagnosis. Vitality Index scores are in Firenote — use the scores closest to each date.</div>
+        <div class="rc-hint" id="rc-adm-hint">Admission is optional. If the last cert <em>was</em> the admission (2nd benefit period), leave it blank. For patients on service longer, the admission values show the full trend. Numbers only is fine — PPS, EF and SpO2 are read as %, weight as lb, MAC as cm, sleep as hrs, intake as % of meals. Disease-specific rows (NYHA/EF, ECOG, FAST/speech, SpO2, labs) appear once you enter the primary diagnosis. Vitality Index scores are in Firenote — use the scores closest to each date.</div>
         <div class="rc-grid">
           <div class="rc-h"></div><div class="rc-h">Admission <span>(optional)</span></div><div class="rc-h">Last cert</div><div class="rc-h">Now</div>
           <div class="rc-l">PPS <small>(%)</small></div><input id="rc-pps-a" placeholder="e.g. 70%" onblur="rcNormField(this,'pps')"><input id="rc-pps-p" placeholder="e.g. 50%" onblur="rcNormField(this,'pps')"><input id="rc-pps-c" placeholder="e.g. 30%" onblur="rcNormField(this,'pps')">
@@ -4192,7 +4192,7 @@ Dependence on supplemental oxygen (continuous use)"></textarea>
           <div class="rc-l" data-dx="renal" style="display:none">Creatinine / eGFR</div><input id="rc-renal-a" data-dx="renal" style="display:none" placeholder="e.g. Cr 4.1, eGFR 14"><input id="rc-renal-p" data-dx="renal" style="display:none" placeholder="e.g. Cr 5.8, eGFR 9"><input id="rc-renal-c" data-dx="renal" style="display:none" placeholder="e.g. Cr 7.4, eGFR 7">
           <div class="rc-l" data-dx="liver" style="display:none">INR / albumin</div><input id="rc-liver-a" data-dx="liver" style="display:none" placeholder="e.g. INR 1.4, alb 3.0"><input id="rc-liver-p" data-dx="liver" style="display:none" placeholder="e.g. INR 1.8, alb 2.6"><input id="rc-liver-c" data-dx="liver" style="display:none" placeholder="e.g. INR 2.3, alb 2.2">
           <div class="rc-l">O2 / SpO2</div><input id="rc-o2-a" placeholder="e.g. RA, 95%"><input id="rc-o2-p" placeholder="e.g. 2 L at night"><input id="rc-o2-c" placeholder="e.g. 3 L continuous, 89%">
-          <div class="rc-l">Sleep / alertness</div><input id="rc-sleep-a" placeholder="e.g. 8–9 hrs"><input id="rc-sleep-p" placeholder="e.g. 12 hrs"><input id="rc-sleep-c" placeholder="e.g. 18–20 hrs, drowsy">
+          <div class="rc-l">Sleep / alertness</div><input id="rc-sleep-a" onblur="rcNormField(this,'sleep')" placeholder="e.g. 8–9 hrs"><input id="rc-sleep-p" onblur="rcNormField(this,'sleep')" placeholder="e.g. 12 hrs"><input id="rc-sleep-c" onblur="rcNormField(this,'sleep')" placeholder="e.g. 18–20 hrs, drowsy">
           <div class="rc-l">ADLs / mobility</div><input id="rc-adl-a" placeholder="e.g. independent"><input id="rc-adl-p" placeholder="e.g. walker, assist x1"><input id="rc-adl-c" placeholder="e.g. bedbound, total care">
           <div class="rc-l">Oral intake <small>(% of meals)</small></div><input id="rc-intake-a" placeholder="e.g. 100% of meals" onblur="rcNormField(this,'intake')"><input id="rc-intake-p" placeholder="e.g. 50% of meals" onblur="rcNormField(this,'intake')"><input id="rc-intake-c" placeholder="e.g. bites only" onblur="rcNormField(this,'intake')">
           <div class="rc-l">Other scale</div><input id="rc-scale-a" placeholder="optional"><input id="rc-scale-p" placeholder="optional"><input id="rc-scale-c" placeholder="e.g. any other score">
@@ -16204,6 +16204,8 @@ var RC_ROWS = [['pps','PPS'],['vi','Vitality Index'],['wt','Weight'],['mac','MAC
 var RC_UNITS = { pps: '%', wt: ' lb', mac: ' cm', intake: '% of meals', ef: '%', spo2: '%', vi: '' };
 function rcNorm(key, val) {
   val = String(val || '').trim();
+  // Sleep: "18" → "18 hrs", "16-18" → "16–18 hrs"; anything with words ("18 hrs, drowsy") is left as typed
+  if (key === 'sleep') { var ms = val.match(/^(\d{1,2}(?:\.\d)?)(?:\s*(?:-|–|to)\s*(\d{1,2}(?:\.\d)?))?\s*(?:h|hr|hrs|hours?)?$/i); return ms ? ms[1] + (ms[2] ? '–' + ms[2] : '') + ' hrs' : val; }
   if (key === 'vi') { var mv = val.match(/^(?:VI\s*)?(\d{1,3})(?:\s*\/\s*100)?$/i); return (mv && +mv[1] <= 100) ? mv[1] : val; }
   var u = RC_UNITS[key]; if (u === undefined || !val) return val;
   var m = val.match(/^(\d{1,3}(?:\.\d+)?)\s*(%|percent|lbs?|pounds?|#|cm|centimeters?)?$/i);
