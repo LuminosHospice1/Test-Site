@@ -4226,12 +4226,12 @@ Dependence on supplemental oxygen (continuous use)"></textarea>
         </div>
 
         <div class="rc-step" style="margin-top:20px">📋 Step 2 — Paste Copilot's full response here</div>
-        <textarea id="rc-paste" class="rc-paste" oninput="handleRecertPasteBack()" onpaste="setTimeout(handleRecertPasteBack, 50)" placeholder="Paste Copilot's full response here — the heading and element checklist are pulled out automatically. Edit the narrative to reflect your clinical judgment before copying into Firenote..."></textarea>
+        <textarea id="rc-paste" class="rc-paste" oninput="handleRecertPasteBack()" onpaste="rcPasteWasNew=true;setTimeout(handleRecertPasteBack, 50)" placeholder="Paste Copilot's full response here — the heading and element checklist are pulled out automatically. Edit the narrative to reflect your clinical judgment before copying into Firenote..."></textarea>
         <div id="rc-length" style="display:none;margin-top:6px;font-size:.78rem;color:var(--text-lt)"></div>
         <div id="rc-meta" class="alert danger" style="display:none;margin-top:10px;font-size:.82rem"></div>
         <div id="rc-checklist" style="display:none;margin-top:12px"></div>
         <div style="margin-top:12px">
-          <button class="checker-btn" onclick="copyAllCpText(this, cleanNarrativeOutput(document.getElementById('rc-paste').value))">📋 Copy Narrative for Firenote</button>
+          <button class="checker-btn" id="rc-copy-btn" onclick="openRecertAttest()">📋 Copy Narrative for Firenote</button>
         </div>
       </div>
     </div>
@@ -9772,8 +9772,24 @@ function confirmAttestation() {
 }
 
 // Close modal on overlay click or Escape
-document.addEventListener('click', function(e) { if (e.target.id === 'narr-attest-modal') closeAttestModal(); });
-document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeAttestModal(); });
+document.addEventListener('click', function(e) { if (e.target.id === 'narr-attest-modal') closeAttestModal(); if (e.target.id === 'rc-attest-modal') closeRecertAttest(); });
+document.addEventListener('keydown', function(e) { if (e.key === 'Escape') { closeAttestModal(); closeRecertAttest(); } });
+
+// Recertification narrative: same Copy & Attest step as the admission narrative (Dec 2026)
+function openRecertAttest() {
+  var text = cleanNarrativeOutput(document.getElementById('rc-paste').value).trim();
+  if (!text) { alert('Paste Copilot\'s response first.'); return; }
+  var meta = document.getElementById('rc-meta');
+  if (meta && meta.style.display !== 'none' && meta.textContent.trim()
+      && !confirm('The narrative still contains sentences about missing documentation (shown in red). Those should be removed before it goes into the chart.\n\nClick OK to continue anyway, or Cancel to go back and remove them.')) return;
+  document.getElementById('rc-attest-modal').classList.add('show');
+}
+function closeRecertAttest() { var m = document.getElementById('rc-attest-modal'); if (m) m.classList.remove('show'); }
+function confirmRecertAttest() {
+  closeRecertAttest();
+  var text = cleanNarrativeOutput(document.getElementById('rc-paste').value).trim();
+  if (text) copyAllCpText(document.getElementById('rc-copy-btn'), text);
+}
 
 function fallbackCopyNarrative(text, btn) {
   var ta = document.createElement('textarea');
@@ -15784,6 +15800,25 @@ Example: 82yo male, end-stage CHF, lives with daughter who is primary caregiver.
 </div><!-- end page-wrap -->
 
 <!-- Attestation Modal -->
+<div class="modal-overlay" id="rc-attest-modal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <span style="font-size:1.2rem">⚠️</span>
+      <h3>Required Attestation Before Copying</h3>
+    </div>
+    <div class="modal-body">
+      <p>By clicking <strong>Copy &amp; Attest</strong> below, you confirm the following:</p>
+      <div style="background:var(--gold-pale);border:1.5px solid var(--gold);border-radius:6px;padding:13px 16px;margin-bottom:16px">
+        <p style="font-size:.88rem;color:var(--navy);font-weight:600;line-height:1.65;margin-bottom:0">I have reviewed this recertification narrative in its entirety. I have verified every finding against the patient's record and edited it as appropriate so that it accurately reflects my own clinical observations and the patient's documented status this benefit period.</p>
+      </div>
+      <p style="font-size:.82rem;color:var(--text-lt);margin-bottom:0">Clicking <strong>Copy &amp; Attest</strong> constitutes your attestation and copies the narrative to your clipboard.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="modal-cancel-btn" onclick="closeRecertAttest()">Cancel — Go Back to Edit</button>
+      <button class="modal-confirm-btn" onclick="confirmRecertAttest()">📋 Copy &amp; Attest</button>
+    </div>
+  </div>
+</div>
 <div class="modal-overlay" id="narr-attest-modal">
   <div class="modal-box">
     <div class="modal-header">
@@ -16253,9 +16288,9 @@ function buildRecertPrompt() {
     // Only one value? Say just that — "not recorded" invites Copilot to write about missing data.
     if (p && c) line += 'last cert ' + p + ' → now ' + c;
     else if (c) line += (a ? '' : '') + 'now ' + c;
-    else if (p) line += 'last cert ' + p + ' (no current value given)';
+    else if (p) line += 'last cert ' + p + ' (no current value given — do not describe this as the current value)';
     else line += 'no current value given';
-    if (k === 'wt' && rcFluidWeight) { line += ' — change largely fluid/diuresis per the nurse\'s notes; do not state it as weight loss or give a percent'; return line; }
+    if (k === 'wt' && rcFluidWeight) { line += ' — change largely fluid-related per the nurse\'s notes (describe it using the cause the notes give, e.g. diuresis or paracentesis); do not state it as weight loss or give a percent'; return line; }
     var chg = rcChange(k, p, c); if (chg) line += chg.replace('(', '(since last cert: ');
     var chgA = a ? rcChange(k, a, c) : ''; if (chgA) line += chgA.replace('(', '(since admission: ');
     return line;
@@ -16280,7 +16315,7 @@ function buildRecertPrompt() {
     + '\n- LEAD WITH THE STRONGEST DECLINE, then compare then vs. now: ONE value per measure — the first value this period → the most recent (e.g. "PPS 50% → 30%", "MAC 36 → 33 cm"). Add an in-between value only if it changes the story. NEVER list every visit\'s reading or a string of dates. When an admission value is given, add the admission → now trend in the same sentence if it strengthens the picture (e.g. "PPS 60% at admission, 50% at last cert, now 30%"). Use the calculated changes provided; do not recalculate.'
     + '\n- TELL IT AS A STORY, IN TIME ORDER: weave events into the decline where they happened instead of listing them separately — but only tie a change to an event when the input says when the change happened (e.g. input "confused since 1/4" → "Since the seizure on 1/4, pt has been oriented to self only"). If the timing is not given, do not imply one.'
     + '\n- CONNECT CAUSE AND EFFECT the input supports: link a symptom to its result and to the disease (e.g. "dysphagia to solids has limited intake to sips, with an 18 lb (11.5%) loss"; "new left-sided weakness and seizure with known brain metastases"). Never invent a link the input does not support.'
-    + '\n- ONE TRAJECTORY SENTENCE of plain facts, early in the narrative: what the patient could do at the start of the period vs. now (e.g. "Within this period pt went from walking with a walker and eating small meals to bedbound on sips only."). This states the change — it is not a verdict.'
+    + '\n- ONE TRAJECTORY SENTENCE of plain facts, early in the narrative: what the patient could do at the start of the period vs. now (e.g. "Within this period pt went from walking with a walker and eating small meals to bedbound on sips only."). This states the change — it is not a verdict. It replaces any other sentence describing the same change — never say it twice.'
     + '\n- KEEP THE FACTS THAT SHOW STATUS OR DECLINE: functional scores, ADL/mobility and transfer needs, nutrition (MAC, intake, weight), disease-specific findings, O2 needs, new or worsening symptoms, infections, falls, wounds, hospitalizations, new neuro/cognitive changes, comfort meds and changes. LEAVE OUT logistics and routine detail (activities, where belongings are kept, bed angle, narcotic counts, hearing aids/dentures, who was called on which date).'
     + '\n- VITALITY INDEX (Firenote\'s 0–100 score built from 10 domains — cognition, behavior, intake, body reserve/MAC, mobility, ADLs, caregiver support, living environment, symptom burden, instability): when given, report it as a then → now trend with the calculated change and zone exactly as provided (e.g. "Vitality Index 58 (yellow) → 41 (orange), down 17 points"), next to the domains the input shows driving it. Do not explain what the index is or invent domain scores.'
     + '\n- FLUID vs. WASTING: in heart failure, renal or liver disease, or any fluid overload/diuresis, do NOT present a rapid weight drop (e.g. more than 5 lb in a week) as wasting. Call it weight change with diuresis/fluid shifts unless the input says it is true loss, and use MAC and intake to show nutritional decline. When the input ties the drop to diuresis or fluid, mention weight ONCE as a fluid change (e.g. "weight 318 → 273 lb, mostly with diuresis the week of 10/6") — never lead with it, never state the percent as weight loss, and never count it as decline.'
@@ -16294,7 +16329,11 @@ function buildRecertPrompt() {
     + '\n- NO REGULATORY LANGUAGE: do not mention CMS, LCD, Medicare, "meets criteria", or "prognosis of six months or less". Do not state or predict prognosis — that is the physician\'s determination.'
     + (needsF2F ? '\n- If the face-to-face encounter date/clinician is given, include one short sentence noting the date and the clinician by name and title (e.g. "F2F completed 1/12/27 by Dr. Patel, hospice physician").' : '')
     + '\n- LENGTH: about ' + target + ' and NEVER more than 450 words, 2–3 short paragraphs (status & decline comparison; events & symptoms; current plan/care needs). Summarize; do not transcribe the chart.'
-    + '\n- NO RECAP: start with the first finding, not a summary sentence (never "Pt has had increased dependence, worsening symptoms and…"), and do not end with a paragraph that repeats earlier findings. Say each finding once; the last paragraph covers only current care needs and plan in 1–2 specific sentences — no generic filler like "continue prescribed symptom management".'
+    + '\n- NO MONTH-BY-MONTH: never walk through visits or months ("In September… In October… on 11/24…"). Even when only visit notes are given, give the first and most recent value for each measure.'
+    + '\n- USE EVERY GRID ROW: every measure listed under ADMISSION → LAST CERT → NOW must appear in the narrative.'
+    + '\n- NOTHING ADDED: do not add descriptors the input does not give (e.g. sleep hours alone does not mean "reduced alertness").'
+    + '\n- THIN INPUT = SHORT NARRATIVE: if the input is brief, write a brief narrative (even 2–3 sentences). Never restate values or add general statements to fill space.'
+    + '\n- NO RECAP: start with the first finding, not a summary sentence (never "Pt has had increased dependence, worsening symptoms and…"), and do not end with a paragraph that repeats earlier findings. Recap lines to avoid include "These symptoms occur alongside worsening…", "has a lower functional status than…", "continues to require management of…", "remain concerns". Say each finding once; the last paragraph covers only current care needs and plan in 1–2 specific sentences — no generic filler like "continue prescribed symptom management".'
     + '\n- Keep each paragraph under about 120 words — split a long one.'
     + '\n- NO VERDICTS: never write a conclusion about decline either way ("No functional or nutritional decline is evident", "reflects ongoing clinical decline", "remains stable without increased needs"). State the findings and stop — whether they show decline is for the physician, and the checklist SUMMARY flags it.'
     + '\n- Reply with ONLY the format below — no introduction, no comments about what you changed.'
@@ -16315,6 +16354,13 @@ function buildRecertPrompt() {
     + (rcDxTips(primary) ? '\n\nOPTIONAL DETAILS TO CONSIDER (suggestions only — do NOT count these in the checklist or the SUMMARY, and never put them in the narrative): list up to 4 of the following that the input does NOT already include, each on its own line starting with 💡 — if all are covered, write "💡 None — key details already included."\n' + rcDxTips(primary).tips.map(function(x) { return '- ' + x; }).join('\n') : '');
 
   document.getElementById('rc-prompt').textContent = prompt;
+  // Long pasted notes but a mostly empty grid → Copilot drifts into visit-by-visit summaries
+  var _gw = document.getElementById('rc-grid-warn');
+  if (!_gw) { _gw = document.createElement('div'); _gw.id = 'rc-grid-warn'; _gw.className = 'tadd-msg warn'; _gw.style.margin = '0 0 10px'; var _rp = document.getElementById('rc-prompt'); _rp.parentNode.insertBefore(_gw, _rp); }
+  if ((v('rc-notes').length + v('rc-events').length + v('rc-symptoms').length) > 600 && rows.length < 3) {
+    _gw.innerHTML = '<strong>💡 Tip:</strong> fill in the <b>Last Cert → Now</b> values above (PPS, Vitality Index, weight, MAC, ADLs, intake…). Copilot writes a much tighter, stronger summary from those than from pasted visit notes.';
+    _gw.style.display = 'block';
+  } else { _gw.style.display = 'none'; }
   var wrap = document.getElementById('rc-prompt-wrap');
   wrap.style.display = 'block';
   wrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -16329,8 +16375,10 @@ function stripAiPreamble(raw) {
   }
   return raw;
 }
+var rcPasteWasNew = false;
 function handleRecertPasteBack() {
   var ta = document.getElementById('rc-paste');
+  var _newPaste = rcPasteWasNew || !ta.value.trim(); rcPasteWasNew = false;
   var raw = stripAiPreamble(ta.value);
   var m = raw.search(/---\s*ELEMENT CHECKLIST[^\n]*---|ELEMENT CHECKLIST:|ELEMENT CHECKLIST\s*$/im);
   var narrative = m !== -1 ? raw.slice(0, m) : raw;
@@ -16341,8 +16389,9 @@ function handleRecertPasteBack() {
     .trim();
   if (narrative !== ta.value) ta.value = narrative;
 
-  // Checklist
+  // Checklist (a fresh paste with no checklist clears the previous one, so it can't be mistaken for this narrative's)
   var box = document.getElementById('rc-checklist');
+  if (!checklist && _newPaste) { box.innerHTML = ''; box.style.display = 'none'; }
   if (checklist) {
     var lines = checklist.split('\n').map(function(l) { return l.trim(); }).filter(Boolean);
     var items = [];
