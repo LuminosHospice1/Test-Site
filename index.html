@@ -9644,6 +9644,19 @@ var TM_FIELDS = [
   ['tm-ch','CH'],['tm-sw','SW'],['tm-vol','Volunteer'],['tm-supplies','Supplies Needed'],
   ['tm-hope','HOPE Symptom Impact (Moderate/Severe needing follow-up)']
 ];
+// Short Teams summary paragraph (Dec 2026). Facts only from the narrative — no names or identifiers.
+var TM_SUMMARY_RULES = 'a 2–4 sentence plain-language summary of the admission for the care team: why the patient is on hospice, current functional/nutritional status, key symptoms and how they are managed, and the main care needs or concerns. Use only what the narrative states — no names, ages with names, addresses, facilities or phone numbers; no symptom severities the narrative does not state; no HOPE scores; no regulatory language.';
+async function tmWriteSummary() {
+  var narrative = (document.getElementById('narr-paste-back') || {}).value || '';
+  narrative = narrative.trim(); if (!narrative) return '';
+  try {
+    var resp = await fetch('/.netlify/functions/claude', { method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ prompt: 'Write ' + TM_SUMMARY_RULES + '\n\nReply with ONLY the paragraph.\n\nNARRATIVE:\n' + narrative, max_tokens: 400 }) });
+    var data = await resp.json();
+    if (!resp.ok || data.error) return '';
+    return String((data.content && data.content[0] && data.content[0].text) || '').trim().replace(/^summary:\s*/i, '');
+  } catch (e) { return ''; }
+}
 function tmVal(id) { var e = document.getElementById(id); return e ? e.value.trim() : ''; }
 function tmSet(id, v) {
   var e = document.getElementById(id); if (!e || v == null) return false;
@@ -9655,7 +9668,7 @@ function tmSet(id, v) {
   e.classList.add('tm-filled'); return true;
 }
 function clearTeamsFields() {
-  TM_FIELDS.forEach(function(f) { var e = document.getElementById(f[0]); if (e) { e.value = ''; e.classList.remove('tm-filled'); } });
+  TM_FIELDS.concat([['tm-summary']]).forEach(function(f) { var e = document.getElementById(f[0]); if (e) { e.value = ''; e.classList.remove('tm-filled'); } });
   document.getElementById('tm-ch').value = 'Evaluate within 5 days';
   document.getElementById('tm-sw').value = 'Evaluate within 5 days';
   document.getElementById('tm-date').valueAsDate = new Date();
@@ -9667,9 +9680,10 @@ async function prefillTeamsFromNarrative() {
   var btn = document.getElementById('teams-prefill-btn'), errEl = document.getElementById('teams-error');
   btn.textContent = '⏳ Reading narrative...'; btn.disabled = true; errEl.style.display = 'none';
   var prompt = 'From the hospice admission nursing narrative below, extract ONLY these fields for a team admission post. Use exactly what the narrative says; if a field is not stated, return an empty string — never guess. Do NOT return any person\'s name, address, or phone number.'
-    + '\n\nFields:\n- dx: primary hospice diagnosis (plain words, no ICD-10 code)\n- location: care setting type only (e.g. "Home", "Home with spouse", "ALF", "SNF", "Group home") — no facility names or addresses\n- dnr: "Yes" if DNR, "No" if Full Code, else ""\n- veteran: "Y" or "N" if stated\n- smoker: "Y" or "N" if stated\n- dme: DME ordered or in the home, comma-separated\n- comfortKit: comfort kit status if stated\n- sn: skilled nursing visit frequency if stated\n- aide: hospice aide frequency or declined, if stated\n- volunteer: volunteer status if stated\n- supplies: supplies needed, comma-separated\n- hope: symptoms scored or described as MODERATE or SEVERE that need follow-up, with severity in parentheses; "No" if the narrative says none were moderate/severe; "" if not stated'
+    + '\n\nFields:\n- dx: primary hospice diagnosis (plain words, no ICD-10 code)\n- location: care setting type only (e.g. "Home", "Home with spouse", "ALF", "SNF", "Group home") — no facility names or addresses\n- dnr: "Yes" if DNR, "No" if Full Code, else ""\n- veteran: "Y" or "N" if stated\n- smoker: "Y" or "N" if stated\n- dme: DME ordered or in the home, comma-separated\n- comfortKit: comfort kit status if stated\n- sn: skilled nursing visit frequency if stated\n- aide: hospice aide frequency or declined, if stated\n- volunteer: volunteer status if stated\n- supplies: supplies needed, comma-separated'
+    + '\n- summary: ' + TM_SUMMARY_RULES
     + '\n\nNARRATIVE:\n' + narrative
-    + '\n\nRespond ONLY with JSON: {"dx":"","location":"","dnr":"","veteran":"","smoker":"","dme":"","comfortKit":"","sn":"","aide":"","volunteer":"","supplies":"","hope":""}';
+    + '\n\nRespond ONLY with JSON: {"dx":"","location":"","dnr":"","veteran":"","smoker":"","dme":"","comfortKit":"","sn":"","aide":"","volunteer":"","supplies":"","summary":""}';
   var filled = 0;
   try {
     var resp = await fetch('/.netlify/functions/claude', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ prompt: prompt, max_tokens: 800 }) });
@@ -9677,8 +9691,9 @@ async function prefillTeamsFromNarrative() {
     if (!resp.ok || data.error) throw new Error(data.error || ('HTTP ' + resp.status));
     var f = icdParseAiJson(data.content && data.content[0] && data.content[0].text);
     var dx = f.dx ? dxNameForProse(String(f.dx)) : '';
+    if (f.summary && tmSet('tm-summary', String(f.summary).trim())) filled++;
     [['tm-dx',dx],['tm-location',f.location],['tm-dnr',f.dnr],['tm-vet',f.veteran],['tm-smoker',f.smoker],['tm-dme',f.dme],['tm-ckit',f.comfortKit],
-     ['tm-sn',f.sn],['tm-aide',f.aide],['tm-vol',f.volunteer],['tm-supplies',f.supplies],['tm-hope',f.hope]].forEach(function(x) { if (tmSet(x[0], x[1])) filled++; });
+     ['tm-sn',f.sn],['tm-aide',f.aide],['tm-vol',f.volunteer],['tm-supplies',f.supplies]].forEach(function(x) { if (tmSet(x[0], x[1])) filled++; });
     errEl.style.cssText = 'display:block;padding:10px 14px;font-size:.82rem;color:var(--green)';
     errEl.textContent = '✓ Pre-filled ' + filled + ' field' + (filled === 1 ? '' : 's') + ' from the narrative (highlighted). Fill in the rest, then Build Teams Note.';
   } catch (e) {
@@ -9688,7 +9703,14 @@ async function prefillTeamsFromNarrative() {
     btn.textContent = '✨ Pre-fill from narrative'; btn.disabled = false;
   }
 }
-function buildTeamsNote() {
+async function buildTeamsNote() {
+  if (!tmVal('tm-summary')) {
+    var _b = document.getElementById('teams-btn'), _t = _b ? _b.textContent : '';
+    if (_b) { _b.textContent = '⏳ Writing summary...'; _b.disabled = true; }
+    var _s = await tmWriteSummary();
+    if (_s) tmSet('tm-summary', _s);
+    if (_b) { _b.textContent = _t; _b.disabled = false; }
+  }
   var d = tmVal('tm-date'), dateTxt = '';
   if (d) { var p = d.split('-'); dateTxt = p[1] + '/' + p[2] + '/' + p[0]; }
   var lines = ['ADMISSION ' + (dateTxt || '___')];
@@ -9701,6 +9723,7 @@ function buildTeamsNote() {
       : f[1] + ':';
     lines.push(label + ' ' + (v || ''));
   });
+  if (tmVal('tm-summary')) lines.push('', 'Summary: ' + tmVal('tm-summary'));
   var out = document.getElementById('teams-output');
   out.value = lines.join('\n').replace(/[ \t]+$/gm, '');
   document.getElementById('teams-output-wrap').style.display = 'block';
@@ -15769,7 +15792,8 @@ Example: 82yo male, end-stage CHF, lives with daughter who is primary caregiver.
                 <label>SW<input type="text" id="tm-sw" value="Evaluate within 5 days"></label>
                 <label>Volunteer<input type="text" id="tm-vol" placeholder="e.g. Requested / Declined"></label>
                 <label class="tm-wide">Supplies needed<input type="text" id="tm-supplies" placeholder="e.g. Briefs L, underpads, gloves"></label>
-                <label class="tm-wide">HOPE Symptom Impact — any Moderate or Severe? Note which need follow-up<input type="text" id="tm-hope" placeholder="e.g. Yes — Anxiety (moderate), Dyspnea (severe) / No"></label>
+                <label class="tm-wide">HOPE Symptom Impact — any Moderate or Severe? Note which need follow-up <span style="font-weight:400;text-transform:none;color:var(--text-lt)">(type from your HOPE screening — never pre-filled)</span><input type="text" id="tm-hope" placeholder="e.g. Yes — Anxiety (moderate), Dyspnea (severe) / No"></label>
+                <label class="tm-wide">Quick summary <span style="font-weight:400;text-transform:none;color:var(--text-lt)">(a short paragraph under the list — written from the narrative when you pre-fill or build; edit as needed)</span><textarea id="tm-summary" rows="3" style="min-height:70px;padding:8px 10px;border:1px solid var(--border);border-radius:6px;font-family:inherit;font-size:.85rem;font-weight:400;resize:vertical" placeholder="Leave blank and it will be written from the narrative when you build the note"></textarea></label>
               </div>
               <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
                 <button id="teams-btn" onclick="buildTeamsNote()" style="padding:8px 16px;background:var(--green);color:#fff;border:none;border-radius:5px;font-family:inherit;font-size:.82rem;font-weight:700;cursor:pointer">💬 Build Teams Note</button>
