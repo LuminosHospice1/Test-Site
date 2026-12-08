@@ -9645,7 +9645,7 @@ var TM_FIELDS = [
   ['tm-hope','HOPE Symptom Impact (Moderate/Severe needing follow-up)']
 ];
 // Short Teams summary paragraph (Dec 2026). Facts only from the narrative — no names or identifiers.
-var TM_SUMMARY_RULES = 'a 2–4 sentence plain-language summary of the admission for the care team: why the patient is on hospice, current functional/nutritional status, key symptoms and how they are managed, and the main care needs or concerns. Use only what the narrative states — no names, ages with names, addresses, facilities or phone numbers; no symptom severities the narrative does not state; no HOPE scores; no regulatory language.';
+var TM_SUMMARY_RULES = 'a short (2–4 sentences, about 60 words maximum) plain-language summary of the admission for the care team: why the patient is on hospice, current functional/nutritional status, key symptoms and how they are managed, and the main care needs or concerns. Use only what the narrative states — no names, ages with names, addresses, facilities or phone numbers; no symptom severities the narrative does not state; no HOPE scores; no regulatory language.';
 async function tmWriteSummary() {
   var narrative = (document.getElementById('narr-paste-back') || {}).value || '';
   narrative = narrative.trim(); if (!narrative) return '';
@@ -9681,6 +9681,7 @@ async function prefillTeamsFromNarrative() {
   btn.textContent = '⏳ Reading narrative...'; btn.disabled = true; errEl.style.display = 'none';
   var prompt = 'From the hospice admission nursing narrative below, extract ONLY these fields for a team admission post. Use exactly what the narrative says; if a field is not stated, return an empty string — never guess. Do NOT return any person\'s name, address, or phone number.'
     + '\n\nFields:\n- dx: primary hospice diagnosis (plain words, no ICD-10 code)\n- location: care setting type only (e.g. "Home", "Home with spouse", "ALF", "SNF", "Group home") — no facility names or addresses\n- dnr: "Yes" if DNR, "No" if Full Code, else ""\n- veteran: "Y" or "N" if stated\n- smoker: "Y" or "N" if stated\n- dme: DME ordered or in the home, comma-separated\n- comfortKit: comfort kit status if stated\n- sn: skilled nursing visit frequency if stated\n- aide: hospice aide frequency or declined, if stated\n- volunteer: volunteer status if stated\n- supplies: supplies needed, comma-separated'
+    + '\n- Visit frequencies (sn, aide): copy exactly as written in the narrative\'s shorthand when given (e.g. "2w4", "1w1, 3 PRN") — do not spell them out.'
     + '\n- summary: ' + TM_SUMMARY_RULES
     + '\n\nNARRATIVE:\n' + narrative
     + '\n\nRespond ONLY with JSON: {"dx":"","location":"","dnr":"","veteran":"","smoker":"","dme":"","comfortKit":"","sn":"","aide":"","volunteer":"","supplies":"","summary":""}';
