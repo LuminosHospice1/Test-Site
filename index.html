@@ -9681,7 +9681,7 @@ async function prefillTeamsFromNarrative() {
   btn.textContent = '⏳ Reading narrative...'; btn.disabled = true; errEl.style.display = 'none';
   var prompt = 'From the hospice admission nursing narrative below, extract ONLY these fields for a team admission post. Use exactly what the narrative says; if a field is not stated, return an empty string — never guess. Do NOT return any person\'s name, address, or phone number.'
     + '\n\nFields:\n- dx: primary hospice diagnosis (plain words, no ICD-10 code)\n- location: care setting type only (e.g. "Home", "Home with spouse", "ALF", "SNF", "Group home") — no facility names or addresses\n- dnr: "Yes" if DNR, "No" if Full Code, else ""\n- veteran: "Y" or "N" if stated\n- smoker: "Y" or "N" if stated\n- dme: DME ordered or in the home, comma-separated\n- comfortKit: comfort kit status if stated\n- sn: skilled nursing visit frequency if stated\n- aide: hospice aide frequency or declined, if stated\n- volunteer: volunteer status if stated\n- supplies: supplies needed, comma-separated'
-    + '\n- Visit frequencies (sn, aide): copy exactly as written in the narrative\'s shorthand when given (e.g. "2w4", "1w1, 3 PRN") — do not spell them out.'
+    + '\n- Visit frequencies (sn, aide): always write in team shorthand — "2 times weekly for 4 weeks" → "2w4", "once weekly for 1 week plus 3 PRN visits" → "1w1, 3 PRN"; keep "Declined"/"Requested" as words.'
     + '\n- summary: ' + TM_SUMMARY_RULES
     + '\n\nNARRATIVE:\n' + narrative
     + '\n\nRespond ONLY with JSON: {"dx":"","location":"","dnr":"","veteran":"","smoker":"","dme":"","comfortKit":"","sn":"","aide":"","volunteer":"","supplies":"","summary":""}';
