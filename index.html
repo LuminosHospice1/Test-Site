@@ -7610,6 +7610,64 @@ function findMatch(input, ruleArray) {
 //  2. Otherwise match terms against the DIAGNOSIS FIELD ONLY — not the free-text context, where
 //     other conditions are often mentioned ("HTN contributed to CHF") and would hijack the result.
 //  3. Reject a term match whose ICD-10 code is a different family from the code the nurse typed.
+// ════════════════════════════════════════════════════════════════════════
+// RELATEDNESS — ONE STANDARD FOR THE WHOLE TOOL (Dec 2026)
+// Used by the standalone Diagnosis Relatedness check AND Problem List Tiering so they can't
+// disagree. CMS: "Unless there is clear evidence that a condition is unrelated to the terminal
+// prognosis, all services would be considered related." Unrelated is "exceptional and unusual."
+// The AI answers four questions; the TOOL (not the AI) decides the verdict from those answers:
+//   any Yes / Likely            → RELATED
+//   any Possibly / Unknown      → RELATED — VERIFY WITH MD
+//   ALL four No / Unlikely      → UNRELATED — MD MUST CONFIRM
+// No predetermined unrelated list — the one exception is Z79.899 (vitamin/supplement holding code).
+// ════════════════════════════════════════════════════════════════════════
+var REL_QUESTIONS = [
+  'Is it caused by the terminal illness?',
+  'Is it worsened or complicated by the terminal illness?',
+  'Does it contribute to the terminal prognosis?',
+  'Is it caused by treatment of the terminal illness (or of a related condition)?'
+];
+var REL_STANDARD = 'RELATEDNESS STANDARD (CMS): "Unless there is clear evidence that a condition is unrelated to the terminal prognosis, all services would be considered related." Unrelated conditions are "exceptional and unusual"; hospice provides virtually all care the patient needs. Answer each of the four questions with exactly one of: Yes, Likely, Possibly, Unlikely, No, Unknown. Answer "No" or "Unlikely" ONLY when there is clear clinical evidence the link does not exist for THIS terminal diagnosis — if the link depends on details you do not have (labs, timing, severity, medications), answer "Possibly" or "Unknown", not "Unlikely". Consider symptom burden, functional decline, nutrition, medications and their side effects, and shared disease processes (e.g. vascular, metabolic, inflammatory).\n'
+  + REL_QUESTIONS.map(function(q, i) { return 'Q' + (i + 1) + ' — ' + q; }).join('\n');
+function relNormAnswer(a) {
+  a = String(a || '').trim().toLowerCase();
+  if (/^y/.test(a)) return 'Yes'; if (/^l/.test(a)) return 'Likely'; if (/^p/.test(a)) return 'Possibly';
+  if (/^unl/.test(a) || a === 'u') return 'Unlikely'; if (/^n/.test(a)) return 'No'; return 'Unknown';
+}
+// answers: array of 4 strings, or a 4-letter code like "PNUY" (Y/L/P/U/N/?)
+function relVerdict(answers) {
+  if (typeof answers === 'string') answers = answers.toUpperCase().split('').map(function(c) { return { Y:'Yes', L:'Likely', P:'Possibly', U:'Unlikely', N:'No' }[c] || 'Unknown'; });
+  answers = (answers || []).map(relNormAnswer);
+  if (answers.length < 4) return 'verify';
+  if (answers.some(function(a) { return a === 'Yes' || a === 'Likely'; })) return 'related';
+  if (answers.every(function(a) { return a === 'No' || a === 'Unlikely'; })) return 'unrelated';
+  return 'verify';
+}
+var REL_LABEL = { related: 'Related', verify: 'Related — verify with MD', unrelated: 'Unrelated — MD must confirm' };
+var relTierPending = null;
+function relCheckFromTier(dx) {
+  relTierPending = dx;
+  switchCheckerTab('dx-check', document.querySelector('.checker-tab[onclick*="dx-check"]'));
+  document.getElementById('dx-name').value = dx;
+  document.getElementById('dx-primary').value = tierCurrentPrimaryDx || '';
+  runDxCheck();
+}
+function relApplyToTier(dx, r) {
+  relTierPending = null;
+  var it = ((tierCurrentData && tierCurrentData.items) || []).filter(function(x) { return x.diagnosis === dx; })[0];
+  if (!it) return;
+  it.relQ = r.code; it.relatednessReason = 'Four-question check: ' + REL_LABEL[r.verdict];
+  var res = document.getElementById('tier-results');
+  if (res) renderTierResults(res, tierCurrentData, tierCurrentPrimaryDx, false, '', getCpFlags());
+  var note = document.createElement('div');
+  note.className = 'tadd-msg ok'; note.style.margin = '10px 0';
+  note.innerHTML = 'Result: <strong>' + escapeHtml(REL_LABEL[r.verdict]) + '</strong> — also updated in Problem List Tiering. <a href="#" onclick="switchCheckerTab(\'tier-check\', document.querySelector(\'.checker-tab[onclick*=&quot;tier-check&quot;]\'));return false">← Back to Tiering</a>';
+  var body = document.getElementById('dx-result-body'); if (body) body.appendChild(note);
+}
+function relUnrelatedPopup(dx) {
+  alert('Unrelated — "' + dx + '"\n\nCMS: "Unless there is clear evidence that a condition is unrelated to the terminal prognosis, all services would be considered related." Unrelated conditions are "exceptional and unusual."\n\nBefore this is listed as unrelated, ALL FOUR must be clearly NO:\n' + REL_QUESTIONS.map(function(q, i) { return (i + 1) + '. ' + q; }).join('\n') + '\n\nIf any answer is yes, possibly, or unknown, treat it as RELATED.\nRelatedness is a physician determination — the hospice physician must document the clinical rationale for any unrelated condition.');
+}
+
 function findDxRule(dxName) {
   const codes = (dxName.toUpperCase().match(/\b[A-TV-Z][0-9][0-9A-Z](?:\.[0-9A-Z]{1,4})?\b/g) || []);
   const byCode = function(arr, cat) {
@@ -7845,33 +7903,23 @@ async function runDxCheck() {
     : ruleCategory === 'related' ? 'The local rule engine flagged this as LIKELY RELATED.'
     : 'This diagnosis was NOT FOUND in the local rule engine reference list.';
 
-  const prompt = `You are an expert hospice compliance specialist with deep knowledge of CMS hospice benefit standards, 42 CFR §418, LCD requirements, MAC audit guidance, and the three-question relatedness framework.
+  // Z79.899 holding code: the one predetermined unrelated entry — no AI needed
+  if (ruleCategory === 'not-related') { btn.classList.remove('loading'); btn.disabled = false; showDxAiSection('done'); return; }
 
-A hospice nurse needs to determine whether a diagnosis is related to the patient's terminal prognosis for the purposes of the Medicare hospice benefit.
+  const prompt = `You are a hospice compliance specialist applying the CMS relatedness standard strictly.
 
 DIAGNOSIS BEING EVALUATED: ${dxName}
 PRIMARY HOSPICE DIAGNOSIS (TERMINAL): ${primaryDx || 'Not specified'}
 ADDITIONAL CONTEXT: ${context || 'None provided'}
-LOCAL RULE ENGINE RESULT: ${ruleContext}
 
-Apply the CMS three-question relatedness framework and provide a thorough analysis:
+${REL_STANDARD}
 
-Q1 — Was this condition CAUSED BY or WORSENED BY the terminal diagnosis?
-Q2 — Does this condition CONTRIBUTE TO the 6-month prognosis?
-Q3 — Was this condition CAUSED BY TREATMENT of a related condition?
+Respond ONLY with JSON (no markdown):
+{"answers":[{"answer":"Possibly","reason":"one or two sentences specific to this diagnosis and this terminal illness"},{"answer":"","reason":""},{"answer":"","reason":""},{"answer":"","reason":""}],
+ "icd10":"best code or empty","nurseDoc":"what the nurse should document (2-3 sentences)","mdDoc":"what the physician must document (2-3 sentences)","idt":"whether to flag at IDT and why (1 sentence)"}
+The four answers must be in question order. Do not give an overall verdict — the tool decides it from your answers.`;
 
-If YES to any one question = RELATED. If NO to all three = likely NOT RELATED (but physician must still document).
-
-Provide:
-1. RELATEDNESS VERDICT: Likely Related / Likely Not Related / Requires Physician Determination — with a clear rationale.
-2. FRAMEWORK ANALYSIS: Walk through each of the three questions for this specific diagnosis and terminal condition.
-3. ICD-10 CODE: Most appropriate code for this diagnosis if you can identify it.
-4. NURSE DOCUMENTATION: What the nurse should document clinically.
-5. PHYSICIAN DOCUMENTATION: Exactly what the physician needs to document to support the relatedness determination.
-6. IDT FLAG: Whether this should be flagged at the next IDT meeting and why.
-
-Remember: Per CMS guidance, virtually all diagnoses are considered related. The default assumption is RELATED unless the physician specifically documents otherwise with clinical rationale.`;
-
+  let _relResult = null;
   try {
     const resp = await fetch('/.netlify/functions/claude', {
       method: 'POST',
@@ -7882,13 +7930,45 @@ Remember: Per CMS guidance, virtually all diagnoses are considered related. The 
     const data = await resp.json();
     const text = data.content && data.content[0] && data.content[0].text
       ? data.content[0].text : (data.error || 'No response received.');
-    showDxAiSection('result', text);
+    let parsed = null; try { parsed = icdParseAiJson(text); } catch (e) {}
+    if (parsed && Array.isArray(parsed.answers) && parsed.answers.length >= 4) {
+      _relResult = renderRelatednessResult(dxName, primaryDx, parsed, ruleCategory);
+    } else {
+      showDxAiSection('result', text);
+    }
+    if (relTierPending && _relResult) relApplyToTier(relTierPending, _relResult);
   } catch(err) {
     showDxAiSection('error', '⚠ Could not reach AI service: ' + err.message);
   } finally {
     btn.classList.remove('loading');
     btn.disabled = false;
   }
+}
+
+function renderRelatednessResult(dxName, primaryDx, p, ruleCategory) {
+  var answers = p.answers.slice(0, 4).map(function(x) { return { answer: relNormAnswer(x.answer), reason: x.reason || '' }; });
+  var v = relVerdict(answers.map(function(x) { return x.answer; }));
+  // A rule-table "related" match can only make the verdict stricter, never more lenient
+  if (ruleCategory === 'related') v = 'related';
+  var css = v === 'unrelated' ? 'not-related' : v === 'verify' ? 'physician' : 'related';
+  var icon = v === 'unrelated' ? '⚠️' : v === 'verify' ? '🔵' : '✅';
+  var why = v === 'unrelated' ? 'All four questions answered No/Unlikely. Unrelated conditions are exceptional — the hospice physician must confirm and document the rationale.'
+    : v === 'verify' ? 'At least one question could not be ruled out. Under the CMS standard this is treated as RELATED unless the physician documents clear evidence otherwise.'
+    : 'At least one question is Yes/Likely — this condition is related to the terminal prognosis.';
+  showDxResult(REL_LABEL[v].toUpperCase(), css, icon, dxName, primaryDx, p.icd10 || '', '', null, why, escapeHtml(p.nurseDoc || ''), escapeHtml(p.mdDoc || ''));
+  var tone = { Yes: ['#d4edda','#155724'], Likely: ['#d4edda','#155724'], Possibly: ['#fff3b0','#7a4200'], Unknown: ['#fff3b0','#7a4200'], Unlikely: ['#e8f0fe','#1a4d8f'], No: ['#e8f0fe','#1a4d8f'] };
+  var html = '<div style="font-size:.78rem;font-weight:700;color:var(--navy);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Four-Question Analysis</div>'
+    + answers.map(function(x, i) { var t = tone[x.answer] || tone.Unknown;
+        return '<div style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--border)"><span style="flex:0 0 22px;height:22px;border-radius:50%;background:var(--navy);color:#fff;font-size:.75rem;font-weight:700;display:flex;align-items:center;justify-content:center">' + (i + 1) + '</span>'
+          + '<div style="flex:1"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><strong style="font-size:.88rem;color:var(--navy)">' + escapeHtml(REL_QUESTIONS[i]) + '</strong><span style="flex-shrink:0;padding:2px 10px;border-radius:10px;font-size:.75rem;font-weight:700;background:' + t[0] + ';color:' + t[1] + '">' + x.answer + '</span></div>'
+          + '<div style="font-size:.84rem;color:var(--text-mid);margin-top:3px;line-height:1.5">' + escapeHtml(x.reason) + '</div></div></div>'; }).join('')
+    + (p.idt ? '<p style="margin-top:10px;font-size:.84rem"><strong>IDT:</strong> ' + escapeHtml(p.idt) + '</p>' : '')
+    + '<p style="margin-top:8px;font-size:.78rem;color:var(--text-lt)">Verdict rule: any Yes/Likely → Related · any Possibly/Unknown → Related, verify with MD · all four No/Unlikely → Unrelated, MD must confirm.</p>';
+  var aiEl = document.getElementById('dx-ai-analysis');
+  if (!aiEl) { aiEl = document.createElement('div'); aiEl.id = 'dx-ai-analysis'; aiEl.style.cssText = 'margin-top:14px;border-top:1px solid var(--border);padding-top:14px'; document.getElementById('dx-result-body').appendChild(aiEl); }
+  aiEl.innerHTML = html;
+  var code = answers.map(function(x) { return { Yes:'Y', Likely:'L', Possibly:'P', Unlikely:'U', No:'N' }[x.answer] || '?'; }).join('');
+  return { verdict: v, code: v === 'related' && ruleCategory === 'related' && relVerdict(code) !== 'related' ? 'Y' + code.slice(1) : code };
 }
 
 function showDxAiSection(state, text) {
@@ -7904,6 +7984,8 @@ function showDxAiSection(state, text) {
   }
   if (state === 'loading') {
     aiEl.innerHTML = '<div style="display:flex;align-items:center;gap:10px;color:var(--text-lt);font-size:.88rem"><div class="spinner" style="width:16px;height:16px;border:2px solid rgba(26,39,68,.2);border-top-color:var(--navy);border-radius:50%;animation:spin .7s linear infinite;display:inline-block"></div> AI analysis running — applying CMS relatedness framework...</div>';
+  } else if (state === 'done') {
+    aiEl.innerHTML = '';
   } else if (state === 'result') {
     aiEl.innerHTML = '<div style="font-size:.78rem;font-weight:700;color:var(--navy);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">🤖 AI Clinical Analysis</div><div style="font-size:.9rem;color:var(--text);line-height:1.7">' + renderMarkdown(text) + '</div>';
   } else {
@@ -10957,7 +11039,9 @@ For each diagnosis on the list, determine:
    - parentRationale: 1 short sentence (max 12 words) explaining WHY this diagnosis is addressed under that parent (e.g. "Caused by hepatic metastasis; managed within liver cancer interventions")
    - parentWhat: 1 short phrase (max 10 words) stating what specifically should be noted or addressed (e.g. "Monitor for worsening; comfort positioning and skin care")
 4. A confidence level: "high" or "low". Use "low" whenever the relationship is plausible but not clearly supported by what's on this specific list (e.g., a symptom that could plausibly relate to more than one diagnosis, or relate to something not on the list).
-5. hospiceRelatedness: "related", "unrelated", or "uncertain". Use hospice MAC/LCD standards — a diagnosis is RELATED if it contributes to the terminal prognosis, symptom burden, functional decline, or treatment complexity of the primary hospice diagnosis. It is UNRELATED if it is a completely separate condition that does not affect the terminal prognosis or care. Use "uncertain" when the relationship depends on clinical details not available in the list. Max 8-word rationale in relatednessReason field. When hospiceRelatedness is "uncertain", also include relatednessLean: "related" or "unrelated" — your best guess based on typical clinical presentation, indicating which way the nurse should lean before confirming. Omit relatednessLean (set to null) when hospiceRelatedness is not "uncertain".
+5. relQ: the four relatedness answers as a 4-letter code in question order, each letter one of Y (yes), L (likely), P (possibly), U (unlikely), N (no), ? (unknown). The tool decides related/unrelated from this code — do NOT be lenient: answer U or N only with clear evidence the link does not exist for THIS terminal diagnosis.
+${REL_STANDARD}
+Also give relatednessReason (max 8 words) naming the strongest link (or, only if all four are U/N, why none applies).
 
 In the "diagnosis" field, repeat back the list item text exactly but do not add anything extra to it.
 
@@ -10966,9 +11050,9 @@ Separately, after reviewing the full list, identify up to 3 commonly-related dia
 CRITICAL: You must process every single diagnosis in the list above and include it in the "items" array — do not skip any, and do not run out of room. Keep every field as short as instructed so the complete response fits. Respond ONLY with valid JSON, no markdown, no preamble, no extra whitespace or indentation. Exact format:
 {
   "items": [
-    {"diagnosis": "exact text from the list", "tier": 1, "reasoning": "...", "parentProblem": null, "parentRationale": null, "parentWhat": null, "associatedSymptom": false, "confidence": "high", "hospiceRelatedness": "related", "relatednessReason": "Primary terminal diagnosis", "relatednessLean": null},
-    {"diagnosis": "exact text from the list", "tier": 2, "reasoning": "...", "parentProblem": "CHF", "parentRationale": "Caused by fluid overload from CHF", "parentWhat": "Monitor edema; comfort positioning", "associatedSymptom": true, "confidence": "high", "hospiceRelatedness": "related", "relatednessReason": "Directly caused by terminal cardiac condition", "relatednessLean": null},
-    {"diagnosis": "exact text from the list", "tier": 3, "reasoning": "...", "parentProblem": null, "parentRationale": null, "parentWhat": null, "associatedSymptom": false, "confidence": "high", "hospiceRelatedness": "uncertain", "relatednessReason": "Could contribute to falls/decline depending on severity", "relatednessLean": "related"}
+    {"diagnosis": "exact text from the list", "tier": 1, "reasoning": "...", "parentProblem": null, "parentRationale": null, "parentWhat": null, "associatedSymptom": false, "confidence": "high", "relQ": "YYYN", "relatednessReason": "Primary terminal diagnosis"},
+    {"diagnosis": "exact text from the list", "tier": 2, "reasoning": "...", "parentProblem": "CHF", "parentRationale": "Caused by fluid overload from CHF", "parentWhat": "Monitor edema; comfort positioning", "associatedSymptom": true, "confidence": "high", "relQ": "YYLN", "relatednessReason": "Directly caused by terminal cardiac condition"},
+    {"diagnosis": "exact text from the list", "tier": 3, "reasoning": "...", "parentProblem": null, "parentRationale": null, "parentWhat": null, "associatedSymptom": false, "confidence": "high", "relQ": "UPP?", "relatednessReason": "Could contribute to falls/decline depending on severity"}
   ],
   "missing": [
     {"suggestion": "Dyspnea", "icd10": "R06.00", "required": false, "reasoning": "Commonly associated with CHF; consider whether the patient has this symptom and if it should be added and care planned."},
@@ -11201,6 +11285,15 @@ function renderTierResults(container, data, primaryDx, wasTruncated, debugInfo, 
   const isImminent = !!(flags && flags.imminent);
   // Policy safety net: Foley (Z46.6) and continuous O2 (Z99.81) are always Tier 1, whatever the AI said
   ((data && data.items) || []).forEach(function(it) {
+    // Shared relatedness verdict (same rule as the standalone check). Never more lenient than the code says.
+    if (!isSuppTherapyDx(it.diagnosis)) {
+      var _hit = findDxRule(String(it.diagnosis || ''));
+      var _v = it.relQ ? relVerdict(String(it.relQ)) : (it.hospiceRelatedness === 'related' ? 'related' : 'verify');
+      if (_hit && _hit.cat === 'related') _v = 'related';
+      if (tierCurrentPrimaryDx && dxPrimaryMatchScore(it.diagnosis, tierCurrentPrimaryDx) >= 85) _v = 'related';
+      it.hospiceRelatedness = _v === 'related' ? 'related' : _v === 'unrelated' ? 'unrelated' : 'uncertain';
+      it.relatednessLean = _v === 'verify' ? 'related' : null;
+    }
     if (isSuppTherapyDx(it.diagnosis)) {
       it.tier = 3; it.parentProblem = null; it.parentRationale = null; it.parentWhat = null;
       it.hospiceRelatedness = 'unrelated'; it.relatednessLean = null;
@@ -11543,6 +11636,15 @@ function renderTierResults(container, data, primaryDx, wasTruncated, debugInfo, 
     container.appendChild(missWrap);
   }
 
+  // ── Unrelated count (CMS: unrelated is "exceptional and unusual") ──
+  var _unrel = (data.items || []).filter(function(i) { return i.hospiceRelatedness === 'unrelated' && !isSuppTherapyDx(i.diagnosis); });
+  if (_unrel.length) {
+    var _ub = document.createElement('div');
+    _ub.className = 'foley-notice';
+    _ub.innerHTML = '⚖️ <div><strong>' + _unrel.length + ' condition' + (_unrel.length === 1 ? '' : 's') + ' marked Unrelated</strong> — CMS expects unrelated conditions to be "exceptional and unusual." Each must answer NO to all four questions with clear evidence, and the hospice physician must confirm and document the rationale. When in doubt, treat it as related.</div>';
+    container.appendChild(_ub);
+  }
+
   // ── Foley: right code + reason-for-catheter check ──
   var _tFoley = foleyReasonNoticeHtml((data.items || []).map(function(i) { return i.diagnosis; }));
   if (_tFoley) { var _tf = document.createElement('div'); _tf.innerHTML = _tFoley; container.appendChild(_tf.firstChild); }
@@ -11726,13 +11828,18 @@ function tierRelBadgeHtml(itOrDx) {
     : itOrDx;
   if (!it) return '';
   var html = '';
-  if (it.hospiceRelatedness === 'related') {
-    html += ' <span title="' + escapeHtml(it.relatednessReason || 'Contributes to terminal prognosis or symptom burden') + '" style="font-size:.7rem;background:#d4edda;color:#155724;padding:1px 7px;border-radius:10px;font-weight:600;border:1px solid #a8d5b5;cursor:help">✓ Related</span>';
+  var _dxAttr = escapeHtml(String(it.diagnosis || '')).replace(/'/g, '&#39;');
+  if (isSuppTherapyDx(it.diagnosis)) {
+    html += ' <span title="Vitamin/supplement holding code — mark Unrelated so non-covered supplements pull to the addendum" style="font-size:.7rem;background:#f1f3f5;color:#5a6472;padding:1px 7px;border-radius:10px;font-weight:600;border:1px solid #d0d5dd;cursor:help">Unrelated (holding code)</span>';
+  } else if (it.hospiceRelatedness === 'related') {
+    html += ' <span title="' + escapeHtml(it.relatednessReason || 'Related to the terminal prognosis') + '" style="font-size:.7rem;background:#d4edda;color:#155724;padding:1px 7px;border-radius:10px;font-weight:600;border:1px solid #a8d5b5;cursor:help">✓ Related</span>';
   } else if (it.hospiceRelatedness === 'unrelated') {
-    html += ' <span title="' + escapeHtml(it.relatednessReason || 'Does not contribute to terminal prognosis') + '" style="font-size:.7rem;background:#f1f3f5;color:#5a6472;padding:1px 7px;border-radius:10px;font-weight:600;border:1px solid #d0d5dd;cursor:help">✗ Unrelated</span>';
-  } else if (it.hospiceRelatedness === 'uncertain') {
-    const leanLabel = it.relatednessLean === 'related' ? 'Likely Related — Verify' : it.relatednessLean === 'unrelated' ? 'Likely Unrelated — Verify' : '? Verify';
-    html += ' <span title="' + escapeHtml(it.relatednessReason || 'Relatedness depends on clinical context') + '" style="font-size:.7rem;background:#fff3b0;color:#7a4200;padding:1px 7px;border-radius:10px;font-weight:600;border:1px solid #ffe082;cursor:help">' + escapeHtml(leanLabel) + '</span>';
+    html += ' <span role="button" tabindex="0" onclick="relUnrelatedPopup(this.dataset.dx)" data-dx="' + _dxAttr + '" title="Click: the CMS standard and the four questions" style="font-size:.7rem;background:#fde8e8;color:#8a1c1c;padding:1px 7px;border-radius:10px;font-weight:700;border:1px solid #f5b5b5;cursor:pointer">⚠ Unrelated — MD must confirm</span>';
+  } else {
+    html += ' <span title="' + escapeHtml(it.relatednessReason || 'A link could not be ruled out — treated as related') + '" style="font-size:.7rem;background:#fff3b0;color:#7a4200;padding:1px 7px;border-radius:10px;font-weight:600;border:1px solid #ffe082;cursor:help">Related — verify with MD</span>';
+  }
+  if (!isSuppTherapyDx(it.diagnosis) && it.hospiceRelatedness !== 'related') {
+    html += ' <a href="#" onclick="relCheckFromTier(this.dataset.dx);return false" data-dx="' + _dxAttr + '" style="font-size:.7rem;color:var(--blue);margin-left:4px">Run 4-question check →</a>';
   }
   return html;
 }
@@ -12396,7 +12503,9 @@ ${additionLines.map(function(l, i) { return (i + 1) + '. ' + l; }).join('\n')}
 
 ${buildTierFrameworkSummary()}
 
-For each NEW diagnosis, determine tier (1/2/3), short reasoning (max 8 words), parentProblem if Tier 2 (must be one of the already-confirmed Tier 1 items or another new item you tier as Tier 1), parentRationale (max 12 words), parentWhat (max 10 words), associatedSymptom (true/false), confidence (high/low), hospiceRelatedness ("related"/"unrelated"/"uncertain"), relatednessReason (max 8 words — does this contribute to terminal prognosis or symptom burden?), relatednessLean ("related" or "unrelated" if hospiceRelatedness is "uncertain", otherwise null).
+${REL_STANDARD}
+
+For each NEW diagnosis, determine tier (1/2/3), short reasoning (max 8 words), parentProblem if Tier 2 (must be one of the already-confirmed Tier 1 items or another new item you tier as Tier 1), parentRationale (max 12 words), parentWhat (max 10 words), associatedSymptom (true/false), confidence (high/low), relQ (4-letter relatedness code Y/L/P/U/N/? per the standard below), relatednessReason (max 8 words — does this contribute to terminal prognosis or symptom burden?), relatednessLean ("related" or "unrelated" if hospiceRelatedness is "uncertain", otherwise null).
 
 Respond ONLY with valid JSON, no markdown, no extra whitespace:
 {"items":[
