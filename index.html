@@ -7650,6 +7650,48 @@ function relVerdict(answers) {
   return 'verify';
 }
 var REL_LABEL = { related: 'Related', verify: 'Related — verify with MD', unrelated: 'Unrelated — MD must confirm' };
+function relBuildPrompt(dxName, primaryDx, context) {
+  return `You are a hospice compliance specialist applying the CMS relatedness standard strictly.
+
+DIAGNOSIS BEING EVALUATED: ${dxName}
+PRIMARY HOSPICE DIAGNOSIS (TERMINAL): ${primaryDx || 'Not specified'}
+ADDITIONAL CONTEXT: ${context || 'None provided'}
+
+${REL_STANDARD}
+
+Respond ONLY with JSON (no markdown):
+{"answers":[{"answer":"Possibly","reason":"one or two sentences specific to this diagnosis and this terminal illness"},{"answer":"","reason":""},{"answer":"","reason":""},{"answer":"","reason":""}],
+ "summary":"1–2 plain sentences a nurse can read at a glance: why this is or is not related to THIS terminal illness, naming the specific link (e.g. shared vascular disease, medication side effect, worsens dyspnea) or, if none, why none applies","icd10":"best code or empty","nurseDoc":"what the nurse should document (2-3 sentences)","mdDoc":"what the physician must document (2-3 sentences)","idt":"whether to flag at IDT and why (1 sentence)"}
+The four answers must be in question order. Do not give an overall verdict — the tool decides it from your answers.`;
+}
+// Automatic deep check (Dec 2026): Tiering's quick pass is never allowed to show "Unrelated" on its own.
+// Anything it rates unrelated gets the full four-question check right away; only that result counts.
+var relDeepInFlight = {};
+async function relDeepCheck(dx, primaryDx) {
+  try {
+    var resp = await fetch('/.netlify/functions/claude', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ prompt: relBuildPrompt(dx, primaryDx, ''), max_tokens: 1200 }) });
+    if (!resp.ok) return null;
+    var data = await resp.json();
+    var p = icdParseAiJson(data.content && data.content[0] && data.content[0].text);
+    if (!p || !Array.isArray(p.answers) || p.answers.length < 4) return null;
+    var code = p.answers.slice(0, 4).map(function(x) { return { Yes:'Y', Likely:'L', Possibly:'P', Unlikely:'U', No:'N' }[relNormAnswer(x.answer)] || '?'; }).join('');
+    return { code: code, summary: p.summary || '' };
+  } catch (e) { return null; }
+}
+function relRunDeepQueue() {
+  var items = ((tierCurrentData && tierCurrentData.items) || []).filter(function(it) { return it.relChecking && !relDeepInFlight[it.diagnosis]; });
+  items.forEach(function(it) {
+    relDeepInFlight[it.diagnosis] = true;
+    relDeepCheck(it.diagnosis, tierCurrentPrimaryDx).then(function(r) {
+      delete relDeepInFlight[it.diagnosis];
+      it.relChecking = false; it.relDeep = true;
+      if (r) { it.relQ = r.code; if (r.summary) it.relatednessReason = r.summary; }
+      else { it.relQ = '????'; it.relatednessReason = 'Automatic check could not finish — run the 4-question check.'; }
+      var res = document.getElementById('tier-results');
+      if (res && tierCurrentData) renderTierResults(res, tierCurrentData, tierCurrentPrimaryDx, false, '', getCpFlags());
+    });
+  });
+}
 var relTierPending = null;
 function relCheckFromTier(dx) {
   relTierPending = dx;
@@ -7662,7 +7704,7 @@ function relApplyToTier(dx, r) {
   relTierPending = null;
   var it = ((tierCurrentData && tierCurrentData.items) || []).filter(function(x) { return x.diagnosis === dx; })[0];
   if (!it) return;
-  it.relQ = r.code; it.relatednessReason = r.summary || REL_LABEL[r.verdict];
+  it.relQ = r.code; it.relDeep = true; it.relChecking = false; it.relatednessReason = r.summary || REL_LABEL[r.verdict];
   var res = document.getElementById('tier-results');
   if (res) renderTierResults(res, tierCurrentData, tierCurrentPrimaryDx, false, '', getCpFlags());
   var note = document.createElement('div');
@@ -7912,18 +7954,7 @@ async function runDxCheck() {
   // Z79.899 holding code: the one predetermined unrelated entry — no AI needed
   if (ruleCategory === 'not-related') { btn.classList.remove('loading'); btn.disabled = false; showDxAiSection('done'); return; }
 
-  const prompt = `You are a hospice compliance specialist applying the CMS relatedness standard strictly.
-
-DIAGNOSIS BEING EVALUATED: ${dxName}
-PRIMARY HOSPICE DIAGNOSIS (TERMINAL): ${primaryDx || 'Not specified'}
-ADDITIONAL CONTEXT: ${context || 'None provided'}
-
-${REL_STANDARD}
-
-Respond ONLY with JSON (no markdown):
-{"answers":[{"answer":"Possibly","reason":"one or two sentences specific to this diagnosis and this terminal illness"},{"answer":"","reason":""},{"answer":"","reason":""},{"answer":"","reason":""}],
- "summary":"1–2 plain sentences a nurse can read at a glance: why this is or is not related to THIS terminal illness, naming the specific link (e.g. shared vascular disease, medication side effect, worsens dyspnea) or, if none, why none applies","icd10":"best code or empty","nurseDoc":"what the nurse should document (2-3 sentences)","mdDoc":"what the physician must document (2-3 sentences)","idt":"whether to flag at IDT and why (1 sentence)"}
-The four answers must be in question order. Do not give an overall verdict — the tool decides it from your answers.`;
+  const prompt = relBuildPrompt(dxName, primaryDx, context);
 
   let _relResult = null;
   try {
@@ -11291,6 +11322,7 @@ function fixInvalidTierParents(data) {
 function renderTierResults(container, data, primaryDx, wasTruncated, debugInfo, flags) {
   const isImminent = !!(flags && flags.imminent);
   // Policy safety net: Foley (Z46.6) and continuous O2 (Z99.81) are always Tier 1, whatever the AI said
+  var _relNeedDeep = false;
   ((data && data.items) || []).forEach(function(it) {
     // Shared relatedness verdict (same rule as the standalone check). Never more lenient than the code says.
     if (!isSuppTherapyDx(it.diagnosis)) {
@@ -11298,6 +11330,7 @@ function renderTierResults(container, data, primaryDx, wasTruncated, debugInfo, 
       var _v = it.relQ ? relVerdict(String(it.relQ)) : (it.hospiceRelatedness === 'related' ? 'related' : 'verify');
       if (_hit && _hit.cat === 'related') _v = 'related';
       if (tierCurrentPrimaryDx && dxPrimaryMatchScore(it.diagnosis, tierCurrentPrimaryDx) >= 85) _v = 'related';
+      if (_v === 'unrelated' && !it.relDeep) { it.relChecking = true; _v = 'verify'; _relNeedDeep = true; }
       it.hospiceRelatedness = _v === 'related' ? 'related' : _v === 'unrelated' ? 'unrelated' : 'uncertain';
       it.relatednessLean = _v === 'verify' ? 'related' : null;
     }
@@ -11643,6 +11676,8 @@ function renderTierResults(container, data, primaryDx, wasTruncated, debugInfo, 
     container.appendChild(missWrap);
   }
 
+  if (_relNeedDeep) setTimeout(relRunDeepQueue, 0);
+
   // ── Unrelated count (CMS: unrelated is "exceptional and unusual") ──
   var _unrel = (data.items || []).filter(function(i) { return i.hospiceRelatedness === 'unrelated' && !isSuppTherapyDx(i.diagnosis); });
   if (_unrel.length) {
@@ -11838,19 +11873,22 @@ function tierRelBadgeHtml(itOrDx) {
   var _dxAttr = escapeHtml(String(it.diagnosis || '')).replace(/'/g, '&#39;');
   if (isSuppTherapyDx(it.diagnosis)) {
     html += ' <span title="Vitamin/supplement holding code — mark Unrelated so non-covered supplements pull to the addendum" style="font-size:.7rem;background:#f1f3f5;color:#5a6472;padding:1px 7px;border-radius:10px;font-weight:600;border:1px solid #d0d5dd;cursor:help">Unrelated (holding code)</span>';
+  } else if (it.relChecking) {
+    html += ' <span style="font-size:.7rem;background:#eef2fa;color:#2d3f6b;padding:1px 7px;border-radius:10px;font-weight:600;border:1px solid #c9d4ea">⏳ Checking all four questions…</span>';
   } else if (it.hospiceRelatedness === 'related') {
     html += ' <span title="' + escapeHtml(it.relatednessReason || 'Related to the terminal prognosis') + '" style="font-size:.7rem;background:#d4edda;color:#155724;padding:1px 7px;border-radius:10px;font-weight:600;border:1px solid #a8d5b5;cursor:help">✓ Related</span>';
   } else if (it.hospiceRelatedness === 'unrelated') {
     html += ' <span role="button" tabindex="0" onclick="relUnrelatedPopup(this.dataset.dx)" data-dx="' + _dxAttr + '" title="Click: the CMS standard and the four questions" style="font-size:.7rem;background:#fde8e8;color:#8a1c1c;padding:1px 7px;border-radius:10px;font-weight:700;border:1px solid #f5b5b5;cursor:pointer">⚠ Unrelated — MD must confirm</span>';
   } else {
-    html += ' <span title="' + escapeHtml(it.relatednessReason || 'A link could not be ruled out — treated as related') + '" style="font-size:.7rem;background:#fff3b0;color:#7a4200;padding:1px 7px;border-radius:10px;font-weight:600;border:1px solid #ffe082;cursor:help">Related — verify with MD</span>';
+    html += ' <span title="' + escapeHtml(it.relatednessReason || 'A link could not be ruled out — treated as related') + '" style="font-size:.7rem;background:#fff3b0;color:#7a4200;padding:1px 7px;border-radius:10px;font-weight:600;border:1px solid #ffe082;cursor:help">Related — verify with MD (low confidence)</span>';
   }
   // Visible one-line reason (hover tooltips don't work on iPad)
   var _why = isSuppTherapyDx(it.diagnosis) ? 'Holding code so non-covered vitamins/supplements pull to the addendum.'
+    : it.relChecking ? 'The quick review found no link — confirming with the full four-question check before anything is marked unrelated.'
     : (it.relatednessReason || (it.hospiceRelatedness === 'related' ? 'Linked to the terminal illness or its treatment.' : it.hospiceRelatedness === 'unrelated' ? 'All four questions answered No/Unlikely.' : 'A link to the terminal illness could not be ruled out.'));
   html += '<div class="rel-why" style="font-size:.76rem;color:var(--text-mid);margin-top:2px"><span style="font-weight:700;color:var(--navy)">Why:</span> ' + escapeHtml(String(_why).replace(/^Four-question check:\s*/, '')) + '</div>';
-  if (!isSuppTherapyDx(it.diagnosis) && it.hospiceRelatedness !== 'related') {
-    html += ' <a href="#" onclick="relCheckFromTier(this.dataset.dx);return false" data-dx="' + _dxAttr + '" style="font-size:.7rem;color:var(--blue);margin-left:4px">Run 4-question check →</a>';
+  if (!isSuppTherapyDx(it.diagnosis) && !it.relChecking) {
+    html += ' <a href="#" onclick="relCheckFromTier(this.dataset.dx);return false" data-dx="' + _dxAttr + '" style="font-size:.7rem;color:var(--blue);margin-left:4px">' + (it.hospiceRelatedness === 'related' ? 'See the 4-question check →' : 'Run 4-question check →') + '</a>';
   }
   return html;
 }
