@@ -7633,7 +7633,15 @@ var REL_QUESTIONS = [
   'Does it contribute to the terminal prognosis?',
   'Is it caused by treatment of the terminal illness (or of a related condition)?'
 ];
-var REL_STANDARD = 'RELATEDNESS STANDARD (CMS): "Unless there is clear evidence that a condition is unrelated to the terminal prognosis, all services would be considered related." Unrelated conditions are "exceptional and unusual"; hospice provides virtually all care the patient needs. Answer each of the four questions with exactly one of: Yes, Likely, Possibly, Unlikely, No, Unknown. Answer "No" or "Unlikely" ONLY when there is clear clinical evidence the link does not exist for THIS terminal diagnosis — if the link depends on details you do not have (labs, timing, severity, medications), answer "Possibly" or "Unknown", not "Unlikely". Consider symptom burden, functional decline, nutrition, medications and their side effects, and shared disease processes (e.g. vascular, metabolic, inflammatory).\n'
+var REL_STANDARD = 'RELATEDNESS STANDARD (CMS — FY2015 hospice rule; 42 CFR 418.24(c) election statement addendum): "Unless there is clear evidence that a condition is unrelated to the terminal prognosis, all services would be considered related." Unrelated conditions are "exceptional and unusual"; hospice provides virtually all care the patient needs, and any unrelated condition needs a clinical explanation from the hospice physician. The standard is CLEAR EVIDENCE — not "related no matter what". Judge every link against THIS patient, not theory.\n'
+  + 'Answer each question with exactly one of: Yes, Likely, Possibly, Unlikely, No, Unknown, using these rules:\n'
+  + '1. YES / LIKELY — the link is supported by this patient\'s information (the problem list, context, or the standard treatment of the terminal diagnosis).\n'
+  + '2. POSSIBLY — only for a specific, clinically meaningful mechanism that fits THIS patient (name it). A theoretical link that would apply to almost any patient (e.g. "chronic illness causes stress", "any condition can affect function") is UNLIKELY, not Possibly.\n'
+  + '3. UNKNOWN — when the link depends on a fact that is not given (e.g. whether the patient takes long-term steroids, whether the condition is being actively treated). Say exactly what to verify.\n'
+  + '4. "Contributes to the terminal prognosis" means an ACTIVE effect: exacerbations, symptom burden, functional or nutritional decline, treatment burden, or interaction with the terminal illness or its treatment — not merely co-existing.\n'
+  + '5. Shared disease processes count when active (e.g. diabetes with kidney disease, hypertension with heart failure or stroke, hyperlipidemia with cardiac or vascular disease). The same condition can be related for one terminal diagnosis and unrelated for another.\n'
+  + '6. True unrelated candidates are stable or well controlled, cause no symptoms, do not affect function, and do not interact with the terminal illness or its treatment (e.g. an untreated cataract, seasonal allergies, stable hypothyroidism in a cancer patient). History-of / resolved conditions (prior surgery, remote fracture) are generally unrelated and often belong off the active list.\n'
+  + '7. Use the rest of the problem list and any context given (medications, symptoms, falls) as evidence.\n'
   + REL_QUESTIONS.map(function(q, i) { return 'Q' + (i + 1) + ' — ' + q; }).join('\n');
 function relNormAnswer(a) {
   a = String(a || '').trim().toLowerCase();
@@ -7661,21 +7669,25 @@ ${REL_STANDARD}
 
 Respond ONLY with JSON (no markdown):
 {"answers":[{"answer":"Possibly","reason":"one or two sentences specific to this diagnosis and this terminal illness"},{"answer":"","reason":""},{"answer":"","reason":""},{"answer":"","reason":""}],
- "summary":"1–2 plain sentences a nurse can read at a glance: why this is or is not related to THIS terminal illness, naming the specific link (e.g. shared vascular disease, medication side effect, worsens dyspnea) or, if none, why none applies","icd10":"best code or empty","nurseDoc":"what the nurse should document (2-3 sentences)","mdDoc":"what the physician must document (2-3 sentences)","idt":"whether to flag at IDT and why (1 sentence)"}
+ "toVerify":"if any answer is Unknown: the specific fact(s) the nurse or MD should confirm (one sentence), else empty","summary":"1–2 plain sentences a nurse can read at a glance: why this is or is not related to THIS terminal illness, naming the specific link (e.g. shared vascular disease, medication side effect, worsens dyspnea) or, if none, why none applies","icd10":"best code or empty","nurseDoc":"what the nurse should document (2-3 sentences)","mdDoc":"what the physician must document (2-3 sentences)","idt":"whether to flag at IDT and why (1 sentence)"}
 The four answers must be in question order. Do not give an overall verdict — the tool decides it from your answers.`;
 }
 // Automatic deep check (Dec 2026): Tiering's quick pass is never allowed to show "Unrelated" on its own.
 // Anything it rates unrelated gets the full four-question check right away; only that result counts.
 var relDeepInFlight = {};
+function relListContext(dx) {
+  var others = ((tierCurrentData && tierCurrentData.items) || []).map(function(x) { return x.diagnosis; }).filter(function(d) { return d !== dx; });
+  return others.length ? 'Other diagnoses on this patient\'s problem list: ' + others.join('; ') : '';
+}
 async function relDeepCheck(dx, primaryDx) {
   try {
-    var resp = await fetch('/.netlify/functions/claude', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ prompt: relBuildPrompt(dx, primaryDx, ''), max_tokens: 1200 }) });
+    var resp = await fetch('/.netlify/functions/claude', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ prompt: relBuildPrompt(dx, primaryDx, relListContext(dx)), max_tokens: 1200 }) });
     if (!resp.ok) return null;
     var data = await resp.json();
     var p = icdParseAiJson(data.content && data.content[0] && data.content[0].text);
     if (!p || !Array.isArray(p.answers) || p.answers.length < 4) return null;
     var code = p.answers.slice(0, 4).map(function(x) { return { Yes:'Y', Likely:'L', Possibly:'P', Unlikely:'U', No:'N' }[relNormAnswer(x.answer)] || '?'; }).join('');
-    return { code: code, summary: p.summary || '' };
+    return { code: code, summary: (p.summary || '') + (p.toVerify ? ' Verify: ' + p.toVerify : '') };
   } catch (e) { return null; }
 }
 function relRunDeepQueue() {
@@ -7698,6 +7710,7 @@ function relCheckFromTier(dx) {
   switchCheckerTab('dx-check', document.querySelector('.checker-tab[onclick*="dx-check"]'));
   document.getElementById('dx-name').value = dx;
   document.getElementById('dx-primary').value = tierCurrentPrimaryDx || '';
+  document.getElementById('dx-context').value = relListContext(dx);
   runDxCheck();
 }
 function relApplyToTier(dx, r) {
@@ -8000,6 +8013,7 @@ function renderRelatednessResult(dxName, primaryDx, p, ruleCategory) {
         return '<div style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--border)"><span style="flex:0 0 22px;height:22px;border-radius:50%;background:var(--navy);color:#fff;font-size:.75rem;font-weight:700;display:flex;align-items:center;justify-content:center">' + (i + 1) + '</span>'
           + '<div style="flex:1"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><strong style="font-size:.88rem;color:var(--navy)">' + escapeHtml(REL_QUESTIONS[i]) + '</strong><span style="flex-shrink:0;padding:2px 10px;border-radius:10px;font-size:.75rem;font-weight:700;background:' + t[0] + ';color:' + t[1] + '">' + x.answer + '</span></div>'
           + '<div style="font-size:.84rem;color:var(--text-mid);margin-top:3px;line-height:1.5">' + escapeHtml(x.reason) + '</div></div></div>'; }).join('')
+    + (p.toVerify ? '<p style="margin-top:10px;font-size:.84rem;padding:8px 10px;background:#fff8e1;border:1px solid #ffe082;border-radius:6px"><strong>🔎 Verify:</strong> ' + escapeHtml(p.toVerify) + '</p>' : '')
     + (p.idt ? '<p style="margin-top:10px;font-size:.84rem"><strong>IDT:</strong> ' + escapeHtml(p.idt) + '</p>' : '')
     + '<p style="margin-top:8px;font-size:.78rem;color:var(--text-lt)">Verdict rule: any Yes/Likely → Related · any Possibly/Unknown → Related, verify with MD · all four No/Unlikely → Unrelated, MD must confirm.</p>';
   var aiEl = document.getElementById('dx-ai-analysis');
