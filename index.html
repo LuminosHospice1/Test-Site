@@ -7656,7 +7656,7 @@ function relApplyToTier(dx, r) {
   relTierPending = null;
   var it = ((tierCurrentData && tierCurrentData.items) || []).filter(function(x) { return x.diagnosis === dx; })[0];
   if (!it) return;
-  it.relQ = r.code; it.relatednessReason = 'Four-question check: ' + REL_LABEL[r.verdict];
+  it.relQ = r.code; it.relatednessReason = r.summary || REL_LABEL[r.verdict];
   var res = document.getElementById('tier-results');
   if (res) renderTierResults(res, tierCurrentData, tierCurrentPrimaryDx, false, '', getCpFlags());
   var note = document.createElement('div');
@@ -7916,7 +7916,7 @@ ${REL_STANDARD}
 
 Respond ONLY with JSON (no markdown):
 {"answers":[{"answer":"Possibly","reason":"one or two sentences specific to this diagnosis and this terminal illness"},{"answer":"","reason":""},{"answer":"","reason":""},{"answer":"","reason":""}],
- "icd10":"best code or empty","nurseDoc":"what the nurse should document (2-3 sentences)","mdDoc":"what the physician must document (2-3 sentences)","idt":"whether to flag at IDT and why (1 sentence)"}
+ "summary":"1–2 plain sentences a nurse can read at a glance: why this is or is not related to THIS terminal illness, naming the specific link (e.g. shared vascular disease, medication side effect, worsens dyspnea) or, if none, why none applies","icd10":"best code or empty","nurseDoc":"what the nurse should document (2-3 sentences)","mdDoc":"what the physician must document (2-3 sentences)","idt":"whether to flag at IDT and why (1 sentence)"}
 The four answers must be in question order. Do not give an overall verdict — the tool decides it from your answers.`;
 
   let _relResult = null;
@@ -7955,7 +7955,8 @@ function renderRelatednessResult(dxName, primaryDx, p, ruleCategory) {
   var why = v === 'unrelated' ? 'All four questions answered No/Unlikely. Unrelated conditions are exceptional — the hospice physician must confirm and document the rationale.'
     : v === 'verify' ? 'At least one question could not be ruled out. Under the CMS standard this is treated as RELATED unless the physician documents clear evidence otherwise.'
     : 'At least one question is Yes/Likely — this condition is related to the terminal prognosis.';
-  showDxResult(REL_LABEL[v].toUpperCase(), css, icon, dxName, primaryDx, p.icd10 || '', '', null, why, escapeHtml(p.nurseDoc || ''), escapeHtml(p.mdDoc || ''));
+  var whyHtml = (p.summary ? '<strong>' + escapeHtml(p.summary) + '</strong><br>' : '') + '<span style="font-size:.82rem;color:var(--text-lt)">' + why + '</span>';
+  showDxResult(REL_LABEL[v].toUpperCase(), css, icon, dxName, primaryDx, p.icd10 || '', '', null, whyHtml, escapeHtml(p.nurseDoc || ''), escapeHtml(p.mdDoc || ''));
   var tone = { Yes: ['#d4edda','#155724'], Likely: ['#d4edda','#155724'], Possibly: ['#fff3b0','#7a4200'], Unknown: ['#fff3b0','#7a4200'], Unlikely: ['#e8f0fe','#1a4d8f'], No: ['#e8f0fe','#1a4d8f'] };
   var html = '<div style="font-size:.78rem;font-weight:700;color:var(--navy);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px">Four-Question Analysis</div>'
     + answers.map(function(x, i) { var t = tone[x.answer] || tone.Unknown;
@@ -7968,7 +7969,7 @@ function renderRelatednessResult(dxName, primaryDx, p, ruleCategory) {
   if (!aiEl) { aiEl = document.createElement('div'); aiEl.id = 'dx-ai-analysis'; aiEl.style.cssText = 'margin-top:14px;border-top:1px solid var(--border);padding-top:14px'; document.getElementById('dx-result-body').appendChild(aiEl); }
   aiEl.innerHTML = html;
   var code = answers.map(function(x) { return { Yes:'Y', Likely:'L', Possibly:'P', Unlikely:'U', No:'N' }[x.answer] || '?'; }).join('');
-  return { verdict: v, code: v === 'related' && ruleCategory === 'related' && relVerdict(code) !== 'related' ? 'Y' + code.slice(1) : code };
+  return { summary: p.summary || '', verdict: v, code: v === 'related' && ruleCategory === 'related' && relVerdict(code) !== 'related' ? 'Y' + code.slice(1) : code };
 }
 
 function showDxAiSection(state, text) {
@@ -8007,7 +8008,7 @@ function showDxResult(verdict, cssClass, icon, dxName, primaryDx, icd, system, q
     (system ? '<span style="background:var(--row-alt);padding:3px 10px;border-radius:10px;font-size:.8rem"><strong>System:</strong> ' + system + '</span>' : '') +
     (q && q !== 'N/A' ? '<span style="background:var(--blue-bg);padding:3px 10px;border-radius:10px;font-size:.8rem;color:var(--blue)"><strong>Framework:</strong> ' + q + '</span>' : '') +
     '</div>' +
-    '<p><strong>Clinical Reasoning:</strong><br>' + reason + '</p>' +
+    '<p><strong>Why:</strong><br>' + reason + '</p>' +
     '<p style="margin-top:10px"><strong>Nurse Documentation:</strong><br>' + doc + '</p>' +
     '<p style="margin-top:10px"><strong>Physician Documentation:</strong><br>' + mdDoc + '</p>' +
     '<p style="margin-top:10px;font-size:.83rem;color:var(--text-lt);border-top:1px solid var(--border);padding-top:8px"><em>You do not determine relatedness — the physician does. Your clinical documentation is the evidence they need. Flag clinically relevant diagnoses at IDT.</em></p>';
@@ -11041,7 +11042,7 @@ For each diagnosis on the list, determine:
 4. A confidence level: "high" or "low". Use "low" whenever the relationship is plausible but not clearly supported by what's on this specific list (e.g., a symptom that could plausibly relate to more than one diagnosis, or relate to something not on the list).
 5. relQ: the four relatedness answers as a 4-letter code in question order, each letter one of Y (yes), L (likely), P (possibly), U (unlikely), N (no), ? (unknown). The tool decides related/unrelated from this code — do NOT be lenient: answer U or N only with clear evidence the link does not exist for THIS terminal diagnosis.
 ${REL_STANDARD}
-Also give relatednessReason (max 8 words) naming the strongest link (or, only if all four are U/N, why none applies).
+Also give relatednessReason (max 12 words, plain language) naming the SPECIFIC link to this terminal illness — e.g. "Hypoxemia from COPD can worsen cognition", "Opioid side effect", "Shared vascular disease with CHF" — or, only if all four are U/N, why none applies. Never just "Related" or "Primary diagnosis contributes".
 
 In the "diagnosis" field, repeat back the list item text exactly but do not add anything extra to it.
 
@@ -11838,6 +11839,10 @@ function tierRelBadgeHtml(itOrDx) {
   } else {
     html += ' <span title="' + escapeHtml(it.relatednessReason || 'A link could not be ruled out — treated as related') + '" style="font-size:.7rem;background:#fff3b0;color:#7a4200;padding:1px 7px;border-radius:10px;font-weight:600;border:1px solid #ffe082;cursor:help">Related — verify with MD</span>';
   }
+  // Visible one-line reason (hover tooltips don't work on iPad)
+  var _why = isSuppTherapyDx(it.diagnosis) ? 'Holding code so non-covered vitamins/supplements pull to the addendum.'
+    : (it.relatednessReason || (it.hospiceRelatedness === 'related' ? 'Linked to the terminal illness or its treatment.' : it.hospiceRelatedness === 'unrelated' ? 'All four questions answered No/Unlikely.' : 'A link to the terminal illness could not be ruled out.'));
+  html += '<div class="rel-why" style="font-size:.76rem;color:var(--text-mid);margin-top:2px"><span style="font-weight:700;color:var(--navy)">Why:</span> ' + escapeHtml(String(_why).replace(/^Four-question check:\s*/, '')) + '</div>';
   if (!isSuppTherapyDx(it.diagnosis) && it.hospiceRelatedness !== 'related') {
     html += ' <a href="#" onclick="relCheckFromTier(this.dataset.dx);return false" data-dx="' + _dxAttr + '" style="font-size:.7rem;color:var(--blue);margin-left:4px">Run 4-question check →</a>';
   }
