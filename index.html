@@ -11346,7 +11346,12 @@ function renderTierResults(container, data, primaryDx, wasTruncated, debugInfo, 
     if (!isSuppTherapyDx(it.diagnosis)) {
       var _hit = findDxRule(String(it.diagnosis || ''));
       var _v = it.relQ ? relVerdict(String(it.relQ)) : (it.hospiceRelatedness === 'related' ? 'related' : 'verify');
-      if (_hit && _hit.cat === 'related') _v = 'related';
+      if (_hit && _hit.cat === 'related' && _v !== 'related') {
+        _v = 'related';
+        // the AI's reason argued the other way — use the reference table's reason so badge and Why agree
+        var _rr = String(_hit.rule.reason || '').split(/(?<=\.)\s/)[0];
+        it.relatednessReason = _rr || 'Commonly linked to the terminal illness, its progression or its treatment.';
+      }
       if (tierCurrentPrimaryDx && dxPrimaryMatchScore(it.diagnosis, tierCurrentPrimaryDx) >= 85) _v = 'related';
       if ((_v === 'unrelated' || _v === 'lean-unrelated') && !it.relDeep) { it.relChecking = true; _v = 'verify'; _relNeedDeep = true; }
       it.hospiceRelatedness = _v === 'related' ? 'related' : _v === 'unrelated' ? 'unrelated' : 'uncertain';
@@ -11441,7 +11446,7 @@ function renderTierResults(container, data, primaryDx, wasTruncated, debugInfo, 
       html += '<div style="flex:1;min-width:200px"><strong style="color:var(--navy)">' + escapeHtml(it.diagnosis) + '</strong>';
       if (isPrimary) html += ' <span style="font-size:.7rem;background:var(--navy);color:#fff;padding:1px 7px;border-radius:10px;font-weight:700">PRIMARY</span>';
       if (it.associatedSymptom && tierNum === 2) html += ' <span style="font-size:.7rem;background:#e8f4fd;color:#1a6a9a;padding:1px 7px;border-radius:10px;font-weight:700;border:1px solid #b3d9f5">🔗 Associated Symptom</span>';
-      if (it.confidence === 'low' && !it.associatedSymptom) html += ' <span style="font-size:.7rem;background:#fff3b0;color:#7a4200;padding:1px 7px;border-radius:10px;font-weight:700">⚠ LOW CONFIDENCE — REVIEW</span>';
+      if (it.confidence === 'low' && !it.associatedSymptom) html += ' <span style="font-size:.7rem;background:#fff3b0;color:#7a4200;padding:1px 7px;border-radius:10px;font-weight:700" title="The AI was unsure which TIER this belongs in — this is about placement, not relatedness">⚠ Check tier placement</span>';
       if (it.confidence === 'low' && it.associatedSymptom && tierNum === 2) html += ' <span style="font-size:.7rem;background:#fff3b0;color:#7a4200;padding:1px 7px;border-radius:10px;font-weight:700">⚠ REVIEW</span>';
       // Hospice relatedness badge (shared helper so moved rows keep it too)
       html += tierRelBadgeHtml(it);
