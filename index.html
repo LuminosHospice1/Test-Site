@@ -7637,7 +7637,7 @@ var REL_STANDARD = 'RELATEDNESS STANDARD (CMS — FY2015 hospice rule; 42 CFR 41
   + 'Answer each question with exactly one of: Yes, Likely, Possibly, Unlikely, No, Unknown, using these rules:\n'
   + '1. YES / LIKELY — the link is supported by this patient\'s information (the problem list, context, or the standard treatment of the terminal diagnosis).\n'
   + '2. POSSIBLY — only for a specific, clinically meaningful mechanism that fits THIS patient (name it). A theoretical link that would apply to almost any patient (e.g. "chronic illness causes stress", "any condition can affect function") is UNLIKELY, not Possibly.\n'
-  + '3. UNKNOWN — when the link depends on a fact that is not given (e.g. whether the patient takes long-term steroids, whether the condition is being actively treated). Say exactly what to verify.\n'
+  + '3. UNKNOWN — only when a LINK to the terminal illness depends on a clinical fact that is not given (e.g. whether the patient takes long-term steroids, whether the condition is causing symptoms). Say exactly what to verify. Whether a medication will be continued, held or covered is a coverage decision, NOT a relatedness question — never answer Unknown because of it.\n'
   + '4. "Contributes to the terminal prognosis" means an ACTIVE effect: exacerbations, symptom burden, functional or nutritional decline, treatment burden, or interaction with the terminal illness or its treatment — not merely co-existing.\n'
   + '5. Shared disease processes count when active (e.g. diabetes with kidney disease, hypertension with heart failure or stroke, hyperlipidemia with cardiac or vascular disease). The same condition can be related for one terminal diagnosis and unrelated for another.\n'
   + '6. True unrelated candidates are stable or well controlled, cause no symptoms, do not affect function, and do not interact with the terminal illness or its treatment (e.g. an untreated cataract, seasonal allergies, stable hypothyroidism in a cancer patient). History-of / resolved conditions (prior surgery, remote fracture) are generally unrelated and often belong off the active list.\n'
@@ -7655,9 +7655,12 @@ function relVerdict(answers) {
   if (answers.length < 4) return 'verify';
   if (answers.some(function(a) { return a === 'Yes' || a === 'Likely'; })) return 'related';
   if (answers.every(function(a) { return a === 'No' || a === 'Unlikely'; })) return 'unrelated';
-  return 'verify';
+  if (answers.some(function(a) { return a === 'Possibly'; })) return 'verify';
+  // Lean unrelated only when most questions were actually answered No/Unlikely
+  if (answers.filter(function(a) { return a === 'No' || a === 'Unlikely'; }).length >= 3) return 'lean-unrelated';
+  return 'verify';   // nothing points to a link; only unanswered facts remain
 }
-var REL_LABEL = { related: 'Related', verify: 'Related — verify with MD', unrelated: 'Unrelated — MD must confirm' };
+var REL_LABEL = { related: 'Related', verify: 'Possibly related — verify with MD', 'lean-unrelated': 'Likely unrelated — verify with MD', unrelated: 'Unrelated — MD must confirm' };
 function relBuildPrompt(dxName, primaryDx, context) {
   return `You are a hospice compliance specialist applying the CMS relatedness standard strictly.
 
@@ -8000,10 +8003,11 @@ function renderRelatednessResult(dxName, primaryDx, p, ruleCategory) {
   var v = relVerdict(answers.map(function(x) { return x.answer; }));
   // A rule-table "related" match can only make the verdict stricter, never more lenient
   if (ruleCategory === 'related') v = 'related';
-  var css = v === 'unrelated' ? 'not-related' : v === 'verify' ? 'physician' : 'related';
-  var icon = v === 'unrelated' ? '⚠️' : v === 'verify' ? '🔵' : '✅';
+  var css = v === 'unrelated' ? 'not-related' : (v === 'verify' || v === 'lean-unrelated') ? 'physician' : 'related';
+  var icon = v === 'unrelated' ? '⚠️' : (v === 'verify' || v === 'lean-unrelated') ? '🔵' : '✅';
   var why = v === 'unrelated' ? 'All four questions answered No/Unlikely. Unrelated conditions are exceptional — the hospice physician must confirm and document the rationale.'
-    : v === 'verify' ? 'At least one question could not be ruled out. Under the CMS standard this is treated as RELATED unless the physician documents clear evidence otherwise.'
+    : v === 'verify' ? 'A possible link was found for this patient. Treat it as related unless the physician documents clear evidence otherwise.'
+    : v === 'lean-unrelated' ? 'No link was found, but a fact is still unconfirmed (see Verify). Until the physician confirms it is unrelated, it is treated as related.'
     : 'At least one question is Yes/Likely — this condition is related to the terminal prognosis.';
   var whyHtml = (p.summary ? '<strong>' + escapeHtml(p.summary) + '</strong><br>' : '') + '<span style="font-size:.82rem;color:var(--text-lt)">' + why + '</span>';
   showDxResult(REL_LABEL[v].toUpperCase(), css, icon, dxName, primaryDx, p.icd10 || '', '', null, whyHtml, escapeHtml(p.nurseDoc || ''), escapeHtml(p.mdDoc || ''));
@@ -11344,9 +11348,9 @@ function renderTierResults(container, data, primaryDx, wasTruncated, debugInfo, 
       var _v = it.relQ ? relVerdict(String(it.relQ)) : (it.hospiceRelatedness === 'related' ? 'related' : 'verify');
       if (_hit && _hit.cat === 'related') _v = 'related';
       if (tierCurrentPrimaryDx && dxPrimaryMatchScore(it.diagnosis, tierCurrentPrimaryDx) >= 85) _v = 'related';
-      if (_v === 'unrelated' && !it.relDeep) { it.relChecking = true; _v = 'verify'; _relNeedDeep = true; }
+      if ((_v === 'unrelated' || _v === 'lean-unrelated') && !it.relDeep) { it.relChecking = true; _v = 'verify'; _relNeedDeep = true; }
       it.hospiceRelatedness = _v === 'related' ? 'related' : _v === 'unrelated' ? 'unrelated' : 'uncertain';
-      it.relatednessLean = _v === 'verify' ? 'related' : null;
+      it.relatednessLean = _v === 'verify' ? 'related' : _v === 'lean-unrelated' ? 'unrelated' : null;
     }
     if (isSuppTherapyDx(it.diagnosis)) {
       it.tier = 3; it.parentProblem = null; it.parentRationale = null; it.parentWhat = null;
@@ -11894,7 +11898,7 @@ function tierRelBadgeHtml(itOrDx) {
   } else if (it.hospiceRelatedness === 'unrelated') {
     html += ' <span role="button" tabindex="0" onclick="relUnrelatedPopup(this.dataset.dx)" data-dx="' + _dxAttr + '" title="Click: the CMS standard and the four questions" style="font-size:.7rem;background:#fde8e8;color:#8a1c1c;padding:1px 7px;border-radius:10px;font-weight:700;border:1px solid #f5b5b5;cursor:pointer">⚠ Unrelated — MD must confirm</span>';
   } else {
-    html += ' <span title="' + escapeHtml(it.relatednessReason || 'A link could not be ruled out — treated as related') + '" style="font-size:.7rem;background:#fff3b0;color:#7a4200;padding:1px 7px;border-radius:10px;font-weight:600;border:1px solid #ffe082;cursor:help">Related — verify with MD (low confidence)</span>';
+    html += ' <span title="' + escapeHtml(it.relatednessReason || 'A link could not be ruled out — treated as related') + '" style="font-size:.7rem;background:#fff3b0;color:#7a4200;padding:1px 7px;border-radius:10px;font-weight:600;border:1px solid #ffe082;cursor:help">' + (it.relatednessLean === 'unrelated' ? 'Likely unrelated — verify with MD' : 'Possibly related — verify with MD') + '</span>';
   }
   // Visible one-line reason (hover tooltips don't work on iPad)
   var _why = isSuppTherapyDx(it.diagnosis) ? 'Holding code so non-covered vitamins/supplements pull to the addendum.'
