@@ -11341,6 +11341,25 @@ function renderTierResults(container, data, primaryDx, wasTruncated, debugInfo, 
   const isImminent = !!(flags && flags.imminent);
   // Policy safety net: Foley (Z46.6) and continuous O2 (Z99.81) are always Tier 1, whatever the AI said
   var _relNeedDeep = false;
+  // Dementia manifestation codes (F02.x "in other diseases classified elsewhere") are always paired with the
+  // etiology code (G30/G31/G20/G10/G35…). Two lines, one disease: keep ONE Tier 1 (whichever is the primary,
+  // else the etiology) and put the other under it, so Build All doesn't make two dementia care plans.
+  (function pairDementiaCodes(items) {
+    var isManif = function(d) { return /^\s*F0[23]\b|^\s*F02\.|^\s*F03\./i.test(String(d || '')); };
+    var isEtio = function(d) { return /^\s*(G30|G31|G20|G10|G35|G23|A81|B20|E75|G12)\b/i.test(String(d || '')); };
+    var manif = items.filter(function(i) { return isManif(i.diagnosis) && i.tier === 1; });
+    var etio = items.filter(function(i) { return isEtio(i.diagnosis) && i.tier === 1; });
+    if (!manif.length || !etio.length) return;
+    manif.forEach(function(m) {
+      var e = etio[0];
+      var mIsPrimary = tierCurrentPrimaryDx && dxPrimaryMatchScore(m.diagnosis, tierCurrentPrimaryDx) >= 85;
+      var keep = mIsPrimary ? m : e, move = mIsPrimary ? e : m;
+      if (move.tier !== 1) return;
+      move.tier = 2; move.parentProblem = keep.diagnosis; move.associatedSymptom = false;
+      move.parentRationale = 'Same disease as ' + keep.diagnosis + ' (etiology + manifestation code pair) — addressed in that one care plan';
+      move.reasoning = 'Coded together with ' + keep.diagnosis + ' — one disease, one care plan.';
+    });
+  })((data && data.items) || []);
   ((data && data.items) || []).forEach(function(it) {
     // Shared relatedness verdict (same rule as the standalone check). Never more lenient than the code says.
     if (!isSuppTherapyDx(it.diagnosis)) {
@@ -15049,7 +15068,16 @@ function renderIcdLookupResults(container) {
       var origLineWords = (item.diagnosis || '').trim().split(/\s+/).filter(Boolean);
       var origLineHasConjunction = /\b(and|with|plus|also|as well as|in addition to)\b/i.test(item.diagnosis || '');
       var origLineLooksLikeMultiConcept = origLineWords.length >= 3 && origLineHasConjunction;
-      var isMultiDxSplit = Array.isArray(item.options) && item.options.length > 1
+      // Dec 2026: a line that already starts with a valid ICD-10 code (e.g. "F02.818 – Dementia in other
+      // diseases classified elsewhere…") is one coded diagnosis, even if its official name says "with" or
+      // "classified elsewhere" — never offer to split it. The nurse can also dismiss any split card.
+      var origLineIsCoded = /^\s*[A-TV-Z][0-9][0-9A-Z](?:\.[0-9A-Z]{1,4})?\b/i.test(item.diagnosis || '');
+      // A coded line that came back with "pick one" options keeps the code the nurse already has.
+      if (origLineIsCoded && item.needsClarification && !item.splitDismissed) {
+        var _cm = String(item.diagnosis).match(/^\s*([A-TV-Z][0-9][0-9A-Z](?:\.[0-9A-Z]{1,4})?)\s*[–—:-]?\s*(.*)$/i);
+        if (_cm) { item.code = _cm[1].toUpperCase(); item.description = _cm[2] || item.description; item.needsClarification = false; item.options = null; }
+      }
+      var isMultiDxSplit = !origLineIsCoded && !item.splitDismissed && Array.isArray(item.options) && item.options.length > 1
         && (
           item.options.every(function(o) { return /should be its own line/i.test(o.label || ''); })
           || (item.source === 'api' && Object.keys(optionFamilies).length >= 3 && origLineLooksLikeMultiConcept)
@@ -15067,6 +15095,7 @@ function renderIcdLookupResults(container) {
             + '</label>';
         });
         splitOptsHtml += '</div>'
+          + '<button onclick="keepIcdAsOne(' + idx + ')" style="margin-top:6px;margin-right:8px;padding:7px 14px;background:#fff;color:var(--navy);border:1px solid var(--navy);border-radius:5px;font-family:inherit;font-size:.82rem;font-weight:700;cursor:pointer">✓ Keep as one diagnosis</button>'
           + '<button onclick="splitIcdMultiDiagnosis(' + idx + ')" style="margin-top:6px;padding:7px 14px;background:var(--navy);color:#fff;border:none;border-radius:5px;font-family:inherit;font-size:.82rem;font-weight:700;cursor:pointer">✂ Split Into Separate Lines</button>'
           + '</div>';
 
@@ -15442,6 +15471,16 @@ function removeIcdDuplicateGroup(keepIdx, indicesToRemove) {
 // nurse can still use the usual "Other — enter code manually" flow later if a specific
 // code needs refining, but the split itself just needs to happen without forcing a
 // single-choice radio pick.
+// Nurse says the line is one condition: drop the split card and show the normal pick-one choices
+// (or, if the line already carries a code, keep that code as is).
+function keepIcdAsOne(idx) {
+  var item = icdLookupResults[idx]; if (!item) return;
+  item.splitDismissed = true;
+  var m = String(item.diagnosis || '').match(/^\s*([A-TV-Z][0-9][0-9A-Z](?:\.[0-9A-Z]{1,4})?)\s*[–—:-]?\s*(.*)$/i);
+  if (m) { item.code = m[1].toUpperCase(); item.description = m[2] || item.description; item.needsClarification = false; item.options = null; }
+  else if (item.options) { item.options = item.options.map(function(o) { return Object.assign({}, o, { label: String(o.label || '').replace(/\s*[—-]\s*should be its own line\s*$/i, '') }); }); }
+  renderIcdLookupResults(document.getElementById('icd-lookup-results'));
+}
 function splitIcdMultiDiagnosis(idx) {
   var optsWrap = document.getElementById('icd-split-options-' + idx);
   if (!optsWrap) return;
