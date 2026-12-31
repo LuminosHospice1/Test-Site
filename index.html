@@ -15034,6 +15034,14 @@ function renderIcdLookupResults(container) {
       return;
     }
 
+    // A line that already carries an ICD-10 code keeps the nurse's code — never a "pick one" prompt.
+    // (Dec 31 fix: this check used to run inside the clarification branch, so the line was cleared
+    // but still drawn as "Clarification needed" with only "Other".)
+    if (item.needsClarification && !item.splitDismissed) {
+      var _cm = String(item.diagnosis || '').match(/^\s*([A-TV-Z][0-9][0-9A-Z](?:\.[0-9A-Z]{1,4})?)\s*[–—:-]?\s*(.*)$/i);
+      if (_cm) { item.code = _cm[1].toUpperCase(); item.description = item.description || _cm[2]; item.needsClarification = false; item.options = null; }
+    }
+
     if (!item.needsClarification) {
       row.innerHTML = '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between">'
         + '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;flex:1">'
@@ -15072,11 +15080,6 @@ function renderIcdLookupResults(container) {
       // diseases classified elsewhere…") is one coded diagnosis, even if its official name says "with" or
       // "classified elsewhere" — never offer to split it. The nurse can also dismiss any split card.
       var origLineIsCoded = /^\s*[A-TV-Z][0-9][0-9A-Z](?:\.[0-9A-Z]{1,4})?\b/i.test(item.diagnosis || '');
-      // A coded line that came back with "pick one" options keeps the code the nurse already has.
-      if (origLineIsCoded && item.needsClarification && !item.splitDismissed) {
-        var _cm = String(item.diagnosis).match(/^\s*([A-TV-Z][0-9][0-9A-Z](?:\.[0-9A-Z]{1,4})?)\s*[–—:-]?\s*(.*)$/i);
-        if (_cm) { item.code = _cm[1].toUpperCase(); item.description = _cm[2] || item.description; item.needsClarification = false; item.options = null; }
-      }
       var isMultiDxSplit = !origLineIsCoded && !item.splitDismissed && Array.isArray(item.options) && item.options.length > 1
         && (
           item.options.every(function(o) { return /should be its own line/i.test(o.label || ''); })
