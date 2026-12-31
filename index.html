@@ -7678,6 +7678,24 @@ The four answers must be in question order. Do not give an overall verdict — t
 // Automatic deep check (Dec 2026): Tiering's quick pass is never allowed to show "Unrelated" on its own.
 // Anything it rates unrelated gets the full four-question check right away; only that result counts.
 var relDeepInFlight = {};
+function tierItemKey(d) {
+  var t = String(d || '').trim(), m = t.match(/^([A-TV-Z][0-9][0-9A-Z](?:\.[0-9A-Z]{1,4})?)\b/i);
+  return m ? 'code:' + m[1].toUpperCase() : 'name:' + t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+function tierDedupeItems(items) {
+  var seen = {}, out = [];
+  (items || []).forEach(function(it) {
+    var k = tierItemKey(it && it.diagnosis);
+    if (seen[k] !== undefined) {
+      var prev = out[seen[k]];
+      // keep the better-placed copy (Tier 1 over lower tiers); never keep both
+      if (it.tier === 1 && prev.tier !== 1) out[seen[k]] = it;
+      return;
+    }
+    seen[k] = out.length; out.push(it);
+  });
+  return out;
+}
 function relListContext(dx) {
   var others = ((tierCurrentData && tierCurrentData.items) || []).map(function(x) { return x.diagnosis; }).filter(function(d) { return d !== dx; });
   return others.length ? 'Other diagnoses on this patient\'s problem list: ' + others.join('; ') : '';
@@ -11341,6 +11359,9 @@ function renderTierResults(container, data, primaryDx, wasTruncated, debugInfo, 
   const isImminent = !!(flags && flags.imminent);
   // Policy safety net: Foley (Z46.6) and continuous O2 (Z99.81) are always Tier 1, whatever the AI said
   var _relNeedDeep = false;
+  // Never show (or build a care plan for) the same diagnosis twice — e.g. when an "add" or re-run
+  // returns an item already on the list, like the primary. Same ICD code, or same name, = duplicate.
+  if (data && data.items) data.items = tierDedupeItems(data.items);
   // Dementia manifestation codes (F02.x "in other diseases classified elsewhere") are always paired with the
   // etiology code (G30/G31/G20/G10/G35…). Two lines, one disease: keep ONE Tier 1 (whichever is the primary,
   // else the etiology) and put the other under it, so Build All doesn't make two dementia care plans.
@@ -12642,6 +12663,8 @@ Respond ONLY with valid JSON, no markdown, no extra whitespace:
 
   // Merge new items into existing data, preserving all locked items exactly
   fixInvalidTierParents(newParsed);
+  var _haveKeys = {}; tierCurrentData.items.forEach(function(x) { _haveKeys[tierItemKey(x.diagnosis)] = true; });
+  newParsed.items = newParsed.items.filter(function(it) { return !_haveKeys[tierItemKey(it.diagnosis)]; });
   newParsed.items.forEach(function(it) {
     tierCurrentData.items.push(it);
     // Also lock these new items so a future re-run doesn't re-tier them
